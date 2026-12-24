@@ -9,16 +9,16 @@ How code goes from commit to production. The platform's working assumption is th
 
 | Concern | Choice |
 |---|---|
-| Environments | **Project-chosen count — one environment is fully compliant.** The invariant is not topology, it is the gate (next rows). Multi-env shapes (`dev+prod`, `dev+staging+prod`) are opt-in upgrades per [ADR-0043](../adr/0043-prod-deploys-gate-on-environment-protection.md). |
-| Promotion | Fully automated up to prod; **the prod deploy waits for human approval** (GitHub Environment protection, ADR-0043) |
-| Approval gates | AI gates code (review battery + auto-merge); **a human gates ship-to-users** (the protected prod deploy). Human also via ADR for 5 specific change categories (see §4). |
+| Environments | **Project-chosen count — one is enough.** Every production deploy checks the live site and goes back if the check fails ([ADR-0056](../adr/0056-deploys-ship-themselves.md)). |
+| Promotion | Fully automated, production included ([ADR-0056](../adr/0056-deploys-ship-themselves.md)) |
+| Approval gates | Scripts and one AI review gate the merge. A check of the live site gates the deploy. Jason decides what gets merged, and only he can merge a change that deletes data (see §4). |
 | Deploy strategy | Per-stack defaults with automated rollback |
 | CI gates on PR | Lint + type + test + security + one AI review (ADR-0055) + destructive-change detector |
 | Visibility | Digest (daily/weekly), decision queue, incident-only pings |
 
 ## 1. Environment topology
 
-> **The platform's one invariant (ADR-0043): the production deploy is human-gated** via a required-reviewer rule on the prod GitHub Environment. Everything else on this page — how many environments, whether promotion is staged — is a per-project ergonomic choice, not a requirement. The minimal compliant shape is a **single environment whose deploy job is the protected prod deploy**: every merge waits for one approval click, and that is a perfectly good permanent end-state for low-merge-volume projects. Adding a test target + gated promotion (so routine merges flow ungated to test and only promotions wait) is an **opt-in upgrade** that pays off when merge volume makes per-merge clicks expensive — e.g., a fleet driven by the autonomous loop. Nothing below forces two environments on an adopter.
+> **What every project must do ([ADR-0056](../adr/0056-deploys-ship-themselves.md)): check the live site after each production deploy, and put the last good version back if the check fails.** The production environment accepts only the default branch. Everything else on this page, such as how many environments there are, is each project's choice.
 
 ### Live-data projects (e.g., Game Night)
 
@@ -44,9 +44,9 @@ Two environments: `dev` and `prod`. No staging — testing happens on dev. Suita
 
 ### Minimal projects
 
-One environment: prod only, with the deploy job behind the protected environment (ADR-0043 phase-1 shape). Every merge's deploy waits for the maintainer's approval. Right-sized for static sites, tools, and anything where the approval click costs less than a second environment.
+One environment: production. Each merge ships, is checked, and goes back if it is broken. Right for static sites, tools and small apps.
 
-The choice between topologies is per-project, made at scaffold time — and revisitable: the protection rule migrates from the deploy job to a promotion job if the project later adds a test target (ADR-0043 phase 2).
+The choice is made when the project is set up, and can change later.
 
 ### Environment configuration
 
@@ -55,24 +55,24 @@ The choice between topologies is per-project, made at scaffold time — and revi
 - Each environment has its own deployment URL/endpoint and observability scope.
 - 12-factor: configuration is in env vars, never in code. The same artifact (commit SHA / tag) deploys to all envs with different config injected.
 
-## 2. Promotion mechanism — automated up to the prod gate
+## 2. Promotion mechanism
 
-**Promote artifacts, not branches.** The same commit/tag flows through every environment. No environment-specific branches. Every step is trigger-automated **except the final one**: the prod deploy/promotion waits for the maintainer's environment-protection approval (ADR-0043).
+**Promote artifacts, not branches.** The same commit/tag flows through every environment. No environment-specific branches. Every step runs by itself, the production deploy included ([ADR-0056](../adr/0056-deploys-ship-themselves.md)).
 
 | Trigger | Effect |
 |---|---|
 | PR opened | Run full CI gate battery. Block merge if any gate fails. |
-| All gates green on PR | **Auto-merge.** No human click required (except for ADR-gated categories — see §4). |
+| All gates green on PR | Ready to merge |
 | Merge to `main` | Deploy commit to `dev`. Run e2e tests on dev (e2e-tester agent). |
 | `release-please` opens release PR | (Generated automatically from Conventional Commits since last release.) |
 | Release PR merged | Tag created (`vX.Y.Z`). |
 | Tag created | Deploy tag to `staging`. Run AI verification (functional-tester + e2e-tester + smoke tests). |
-| Staging verification green | **Promote tag to `prod` through the protected `prod` environment** — a required reviewer approves the deployment (ADR-0043). |
-| Prod deploy succeeds | Post-deploy health monitoring (15 min window). |
-| Prod health check fails within window | **Automated rollback** to previous version. incident-responder triages. |
-| Rollback fails | incident-responder pages the human. |
+| Staging verification green | Deploy the tag to `prod` |
+| Prod deploy done | `verify-site` checks that the new version is live, its files are there and the app starts |
+| The check fails | The last good commit is published again, and Jason gets an issue |
+| Going back fails too | The issue says the site may be down |
 
-In normal operation, the **only** human touchpoint is the **production deployment approval**: the `prod` environment is protected and a required reviewer approves each prod deploy (ADR-0043). Everything up to it is autonomous — the release-please PR auto-merges (handled by `release-captain`), feature PRs auto-merge (per ADR-0003's AI shipping authority), and staging deploys + AI verification run with no human. (A single-environment project is compliant too: its one protected deploy *is* the prod gate — ADR-0043 phase-1.)
+In normal operation nobody approves a deploy. Jason decides what gets merged.
 
 The cases that *do* require a human:
 
@@ -118,9 +118,9 @@ If all gates pass and PR **is** in an ADR-gated category: hold for paired ADR (s
 | Smoke tests | `functional-tester` agent |
 | e2e tests on staging | `e2e-tester` agent |
 | Performance baseline check | (TBD per observability standard) |
-| All green → deploy to `prod` | **Human-approved** (protected `prod` environment, ADR-0043) |
-| Post-deploy health watch | 15 minute window |
-| Health failure → rollback | Auto |
+| All green → deploy to `prod` | Auto |
+| Check of the live site | `verify-site` |
+| Check fails → publish the last good version | Auto |
 
 ### On schedule (daily)
 
@@ -131,6 +131,8 @@ If all gates pass and PR **is** in an ADR-gated category: hold for paired ADR (s
 | Audit log retention | Trim old audit logs to repo size budget |
 
 ## 4. ADR-gated change categories
+
+A **destructive migration** also fails the required `destructive-change-check`, so only Jason can merge it, with an override ([ADR-0056](../adr/0056-deploys-ship-themselves.md)).
 
 These five categories **block auto-merge** until a paired ADR exists in `docs/adr/` and has status `Accepted`. The architect agent drafts the ADR; the human discerns and accepts.
 
@@ -241,6 +243,6 @@ When bootstrapping a new project, the `new-project.sh` script will:
 
 - ❌ **"Just this once" manual approval gates.** They rot. Either automate or formally ADR-gate the change category.
 - ❌ **Different code in different environments.** Same artifact, different config. Period.
-- ❌ **Bypassing the AI verification safety net.** The testing agents (functional-tester, e2e-tester) must verify a build before it reaches the human-gated prod deploy. A *separate* staging environment is one way to run that verification, but it is not mandatory — a single-environment project (ADR-0043 phase-1) is fully compliant. The anti-pattern is skipping verification, not skipping a second environment.
+- ❌ **Bypassing the AI verification safety net.** The testing agents (functional-tester, e2e-tester) must verify a build before it reaches production. A *separate* staging environment is one way to run that verification, but it is not mandatory — a single-environment project (ADR-0043 phase-1) is fully compliant. The anti-pattern is skipping verification, not skipping a second environment.
 - ❌ **Auto-rollback that doesn't actually verify health post-rollback.** A rollback that reintroduces the previous bug is a worse outcome than the original failure.
 - ❌ **Letting the calibration sample atrophy.** During the first 2–4 weeks, *do* spot-check what AI shipped. Trust is earned, not assumed.

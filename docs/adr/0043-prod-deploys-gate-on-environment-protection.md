@@ -1,6 +1,6 @@
 # ADR-0043: Prod deploys gate on human approval via environment protection — staged evolution to test→prod promotion
 
-- **Status:** Accepted — option C chosen by Jason in formulation of #179, 2026-06-04; this ADR is the decision record and phase-1 ships with it
+- **Status:** Superseded by [ADR-0056](0056-deploys-ship-themselves.md). Before that: Accepted — option C chosen by Jason in formulation of #179, 2026-06-04; this ADR is the decision record and phase-1 ships with it
 - **Date:** 2026-06-04
 - **Deciders:** Jason Tilley
 - **Tags:** ci-cd, deployment, governance, autonomy

@@ -225,7 +225,7 @@ jobs:
           requires_adr=false
           categories=""
 
-          # destructive migration (DROP TABLE / ALTER TABLE DROP COLUMN / TRUNCATE).
+          # destructive migration (DROP TABLE / ALTER TABLE DROP COLUMN / TRUNCATE / DELETE).
           # Scope to SQL files and migration directories — without this, the
           # grep matches its own pattern definition in this workflow file
           # whenever the workflow itself is edited (the classic "regex matches
@@ -238,10 +238,11 @@ jobs:
           )
           if [[ -n "$migration_files" ]]; then
             # shellcheck disable=SC2086  # paths from grep won't contain spaces in this repo
+            # Joined into one line, without comments, because a statement can span lines.
+            # "DROP" in ALTER TABLE counts unless it drops something that holds no data.
             if git diff "origin/${BASE_REF}...HEAD" -- $migration_files \
-                 | grep -E '^\+' \
-                 | grep -E '\bDROP TABLE\b|\bALTER TABLE.*DROP COLUMN\b|\bTRUNCATE\b' \
-                 >/dev/null; then
+                 | grep -E '^\+' | sed -E 's/^\+//; s/--.*$//' | tr '\n' ' ' \
+                 | grep -qiP '\bDROP\s+(TABLE|SCHEMA|DATABASE)\b|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bALTER\s+TABLE\b[^;]*\bDROP\s+(?!CONSTRAINT\b|NOT\s+NULL\b|DEFAULT\b|IDENTITY\b|EXPRESSION\b)'; then
               requires_adr=true
               categories="$categories destructive-migration"
             fi
@@ -316,7 +317,7 @@ jobs:
           # schema. Route-handler logic (auth, validation,
           # bug fixes) is reviewed normally and merges without an ADR; a genuine
           # breaking change is still caught by code-review + the test suite + the
-          # human test->prod gate (ADR-0039/0043).
+          # live-site check after each deploy (ADR-0056).
           api_changes=$(git diff --name-only "origin/${BASE_REF}...HEAD" | grep -E '(openapi|swagger)\.(ya?ml|json)|\.proto$|schema\.graphql$' || true)
           if [[ -n "$api_changes" ]]; then
             requires_adr=true
@@ -349,5 +350,12 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
-              body: `🛑 This PR contains changes in ADR-gated categories: \`${categories.join(", ")}\`.\n\nIt needs an ADR before merging.`,
+              body: `This PR touches: \`${categories.join(", ")}\`. If that is a real design decision, it needs an ADR (ADR-0003). This comment doesn't block the merge${categories.includes('destructive-migration') ? ', but the destructive migration does: only the owner can merge it' : ''}.`,
             });
+
+      # Lost data can't be rolled back, so a person decides (ADR-0056).
+      - name: Leave a destructive migration to the owner
+        if: contains(steps.detect.outputs.categories, 'destructive-migration')
+        run: |
+          echo "::error::This PR drops a table or column, or empties one. Only the owner can merge it, with an override."
+          exit 1
