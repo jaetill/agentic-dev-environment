@@ -1,0 +1,89 @@
+name: review-eval
+# Tests the PR reviewer on past changes with known bugs. See evals/review/README.md.
+
+on:
+  pull_request:
+    paths: ['actions/review/**', 'evals/review/**', '.github/workflows/review-eval.yml']
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model to test
+        default: claude-opus-5-6
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    outputs:
+      list: ${{ steps.read.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "list=$(jq -c '[.[] | {id, repo, base, head}]' evals/review/cases.json)" >> "$GITHUB_OUTPUT"
+
+  review:
+    needs: cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        case: ${{ fromJSON(needs.cases.outputs.list) }}
+    name: ${{ matrix.case.id }}
+    steps:
+      # Only history up to the change, so the later fix can't be found in it.
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.case.repo }}
+          ref: ${{ matrix.case.head }}
+          fetch-depth: 50
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: .platform
+          sparse-checkout: actions/review
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        continue-on-error: true
+        run: |
+          for dir in . lambda; do
+            if [ -f "$dir/package-lock.json" ]; then npm ci --ignore-scripts --legacy-peer-deps --prefix "$dir"; fi
+          done
+      - id: review
+        uses: ./.platform/actions/review
+        with:
+          base: ${{ matrix.case.base }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          model: ${{ inputs.model || 'claude-opus-5-6' }}
+      - name: Save the result
+        env:
+          RESULT: ${{ steps.review.outputs.result }}
+        run: mkdir -p "$RUNNER_TEMP/out" && printf '%s' "$RESULT" > "$RUNNER_TEMP/out/${{ matrix.case.id }}.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.case.id }}
+          path: ${{ runner.temp }}/out/
+
+  score:
+    needs: review
+    if: ${{ !cancelled() && needs.review.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: results
+          merge-multiple: true
+      - run: node evals/review/score.mjs results

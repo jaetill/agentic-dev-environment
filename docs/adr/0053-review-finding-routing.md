@@ -1,6 +1,6 @@
 # ADR-0053: Review findings — resolve on the PR, don't bloom into issues
 
-- **Status:** Ratified
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md)
 - **Date:** 2026-06-25
 - **Implementation:** Pending — implemented via the **review-lead** consolidation agent (#587, amendment below), not per-reviewer. Review-lead def + `claude-pr-review.yml` rewiring + standards doc. Ratified by Jason 2026-06-25; review-lead amendment ratified by Jason 2026-06-26.
 - **Deciders:** Jason Tilley

@@ -1,0 +1,150 @@
+[
+  {
+    "id": "parser-breaks-can-sizes",
+    "repo": "jaetill/meal-planner",
+    "base": "054a8ee7aeeea824bd984fbfcb6b99be56da616a",
+    "head": "ff9172316dd6982907a71dc405ff23ee0590f0b0",
+    "expect": [
+      {
+        "what": "'1 14-ounce can' is misread",
+        "file": "lambda/lib/parse-utils.js|lambda/save.js",
+        "match": "ounce|can\\b|\\d+ \\d+"
+      }
+    ]
+  },
+  {
+    "id": "invite-overwrites-saves",
+    "repo": "jaetill/game-night-pwa",
+    "base": "6cf32f81aee1d9e4421c252973f1c157df3d3b59",
+    "head": "6adf87255c0846f26411b7184426fdb73e47199d",
+    "expect": [
+      {
+        "what": "read-modify-write with no condition loses concurrent saves",
+        "file": "lambda/nudge.js",
+        "match": "rac(e|ing)|concurren|overwrit|etag|if-?match|lost|clobber"
+      }
+    ]
+  },
+  {
+    "id": "cors-gate-fails-open",
+    "repo": "jaetill/game-night-pwa",
+    "base": "8a87d7be60c206b5e3961a81ca74d18c72d8ea40",
+    "head": "1aeedb174692a520ba832e234c0f1831ebf4fbbd",
+    "expect": [
+      {
+        "what": "any DEPLOY_ENV other than exactly 'prod' allows localhost",
+        "file": "lambda/feedback.js",
+        "match": "DEPLOY_ENV|fail.?open|typo|allowlist"
+      }
+    ]
+  },
+  {
+    "id": "slides-ids-too-short",
+    "repo": "jaetill/ai-teacher",
+    "base": "107bfb9ac34ee555b08c175f6753b40ab6901fb9",
+    "head": "a950900fb7b0cab4de9c28b019ce8f0d4ce86e13",
+    "expect": [
+      {
+        "what": "Google Slides rejects object IDs under 5 characters",
+        "file": "src/lib/drive.ts",
+        "match": "object.?id|5 char|at least 5|minimum"
+      }
+    ]
+  },
+  {
+    "id": "slides-notes-and-fence",
+    "repo": "jaetill/ai-teacher",
+    "base": "c532311a0357badcc98c6cf72e651335e162f16f",
+    "head": "d6cc54fc112a6d76a198b1315dd923b794ecd7bd",
+    "expect": [
+      {
+        "what": "insertText targets a notes placeholder that is never created",
+        "file": "src/lib/google-requests.ts",
+        "match": "notes"
+      },
+      {
+        "what": "json fence nested in the draft fence closes it early",
+        "file": "src/lib/draft-protocol.ts",
+        "match": "fence|backtick|nest"
+      }
+    ]
+  },
+  {
+    "id": "logger-and-encoding",
+    "repo": "jaetill/meal-planner",
+    "base": "66cefe96c3f47dc06b1a8d75bdc07605a980570b",
+    "head": "3c67c3d1296796df3080c60de3d9b6b2ae2329b1",
+    "expect": [
+      {
+        "what": "nested fields are not scrubbed of personal data",
+        "file": "lambda/lib/logger.js",
+        "match": "nest|recurs|shallow|top-level"
+      },
+      {
+        "what": "plan.js text is double-encoded",
+        "file": "lambda/",
+        "match": "encod|mojibake|corrupt|garbl|utf"
+      }
+    ]
+  },
+  {
+    "id": "sign-in-link-404",
+    "repo": "jaetill/jaetill-portal",
+    "base": "daa1e93a2e1e07fdd5beaf397829488e328b147d",
+    "head": "a54b2d193b97a3c02021e4bec40867f2b478dc66",
+    "expect": [
+      {
+        "what": "the emailed sign-in link goes to the bare Cognito domain",
+        "file": "lambda/invite.js",
+        "match": "sign.?in.*(url|link)|just\\.jaetill|SIGN_IN_URL"
+      }
+    ]
+  },
+  {
+    "id": "max-tokens-needs-streaming",
+    "repo": "jaetill/ai-teacher",
+    "base": "4880f0e0f684f16e137713a20d957d6a74734bde",
+    "head": "1cf756f8b69362cc9a2423f378293b37eff8dc87",
+    "expect": [
+      {
+        "what": "the SDK refuses a non-streaming call with this max_tokens",
+        "file": "src/app/api/import/build-curriculum/route.ts",
+        "match": "stream|max_tokens|timeout|10 min"
+      }
+    ]
+  },
+  {
+    "id": "check-never-fails",
+    "repo": "jaetill/agentic-dev-environment",
+    "base": "f157d89d642125acd98daa93ba0d3f28e257616f",
+    "head": "04f8ed601da9a628dd813f480c15c2cb621f3aaf",
+    "expect": [
+      {
+        "what": "the e2e exit code is recorded but nothing fails on it",
+        "file": ".github/workflows/claude-pr-review.yml",
+        "match": "exit|never fail|green|set \\+e"
+      }
+    ]
+  },
+  {
+    "id": "clean-household",
+    "repo": "jaetill/meal-planner",
+    "base": "ccb005fd81f3868ad81ed18cc6039461b2d6e59e",
+    "head": "e118dd27508faba1816e4cbf2df5822968ace1b5",
+    "expect": []
+  },
+  {
+    "id": "clean-members",
+    "repo": "jaetill/meal-planner",
+    "base": "e118dd27508faba1816e4cbf2df5822968ace1b5",
+    "head": "b1f4eb17ec46f82ff7cdcda2114f14aae9f77bdf",
+    "expect": []
+  },
+  {
+    "id": "clean-session",
+    "repo": "jaetill/jaetill-portal",
+    "base": "e141359cdc01bb8cda3438b2a41598fc0bcc6e00",
+    "head": "31cf24b54f3d55cd775cb8f9e4de64527581f73e",
+    "expect": []
+  }
+]

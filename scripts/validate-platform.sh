@@ -140,6 +140,15 @@ for agent in "${expected_agents[@]}"; do
 done
 
 # ============================================================
+# Agents load the plugin's copy of each standard, so it must match the original
+# ============================================================
+echo "Standards copies..."
+for copy in "$PLATFORM_DIR"/plugins/ai-team/skills/standards-*/standard.md; do
+  name="$(basename "$(dirname "$copy")")"
+  check "$name matches docs/standards" cmp -s "$copy" "$PLATFORM_DIR"/docs/standards/[0-9][0-9]-"${name#standards-}".md
+done
+
+# ============================================================
 # Slash commands
 # ============================================================
 echo "Slash commands..."

@@ -42,12 +42,12 @@ Headless workers, narrow scope, restricted tools. Each has a focused system prom
 
 | Subagent | Role | Cadence |
 |---|---|---|
-| `architect` (headless) | Autonomous ADR drafting from PR diffs when no human is in the conversation | On ADR-gated PR |
-| `code-reviewer` | PR review against standards (incl. clarity/naming gap from ADR-0005) | On every PR |
-| `security-reviewer` | Injection, secrets, authn/authz, dep CVEs | On every PR |
-| `functional-tester` | Functional + integration test authoring/running | On PR + on staging |
+| `architect` (headless) | ADR drafting | On demand (`/adr`) |
+| `code-reviewer` | Review against standards (incl. clarity/naming gap from ADR-0005) | On demand (`/review`). PRs use `actions/review` instead ([ADR-0055](../adr/0055-fewer-agents-scripts-decide.md)) |
+| `security-reviewer` | Injection, secrets, authn/authz, dep CVEs | On demand (`/security-review`) |
+| `functional-tester` | Functional + integration test authoring/running | On demand |
 | `e2e-tester` | Playwright end-to-end test authoring/running | On merge to main + on tag |
-| `test-writer` | Unit test authoring on new/changed code | On PR if coverage drops |
+| `test-writer` | Unit test authoring on new/changed code | On demand |
 | `doc-keeper` | README, runbook, API doc upkeep, dashboards drift detection | On merge to main |
 | `release-captain` | Release notes, version bumps, tagging, publish, Sentry release | On Conventional-Commits-driven release PR |
 | `dep-watcher` | Dependabot/Renovate PR review | On dep PRs |
@@ -183,7 +183,7 @@ Cached reads charged at ~10% of normal cost. This typically reduces the *effecti
 
 | Trigger | Budget | Mechanism |
 |---|---|---|
-| PR opened (full review battery) | ≤90s wall time | code-reviewer + security-reviewer + destructive-change-detector run **in parallel** |
+| PR opened | ≤10 min | One reviewer, the test suites and destructive-change detection run in parallel (ADR-0055) |
 | Merge to main (deploy + e2e) | ≤5 min | e2e-tester runs after dev deploy completes |
 | Tag created (release flow) | ≤8 min | release-captain + Sentry release + publish in sequence |
 | Agent response time (interactive) | <5s for Haiku; <30s for Sonnet; <2 min for Opus | Per Anthropic's published p95 latencies |
@@ -230,12 +230,11 @@ Each anomaly path is documented in the agent's system prompt as an explicit fall
 When multiple agents need to run on the same input and don't depend on each other, the head agent invokes them in parallel via a single message with multiple Agent tool calls:
 
 ```
-PR opened →
+/review →
   Head agent invokes (in one parallel batch):
     - code-reviewer
     - security-reviewer
-    - destructive-change-detector
-  → all three return → head agent aggregates → posts PR comment
+  → both return → head agent combines the results
 ```
 
 ### Sequential pipeline (when dependencies exist)
@@ -259,8 +258,8 @@ The fastest agent invocations are triggered by hooks rather than by explicit hea
 ```
 PR opened →
   GitHub Actions workflow triggers →
-    workflow invokes `code-reviewer` directly (no head-agent involvement) →
-      result posted as PR comment
+    the reviewer returns findings as JSON (no head-agent involvement) →
+      a script checks them, comments, and passes or fails
 ```
 
 This pattern eliminates a head-agent round trip for fully-automated work.
@@ -269,8 +268,8 @@ This pattern eliminates a head-agent round trip for fully-automated work.
 
 | Trigger | Agents involved | Pattern |
 |---|---|---|
-| PR opened or updated | code-reviewer, security-reviewer, destructive-change-detector, test-writer (if coverage drops) | Parallel fan-out via GitHub Actions |
-| ADR-gated PR (one of 5 categories per ADR-0003) | architect (subagent) drafts ADR; merge blocked until ADR Accepted | Sequential |
+| PR opened or updated | One reviewer (`actions/review`). Tests and destructive-change detection are scripts | GitHub Actions, per ADR-0055 |
+| ADR-gated PR (one of 5 categories per ADR-0003) | None. The PR is labelled, and needs an ADR before merging | Label only |
 | Merge to main | doc-keeper updates docs; e2e-tester on dev | Parallel |
 | release-please opens release PR | release-captain | Sequential (Tier 1 → Tier 2 if needed) |
 | Tag created | release-captain (publish + Sentry release); deploy workflow | Sequential |
@@ -298,7 +297,7 @@ Reviewer-style agents (`code-reviewer`, `security-reviewer`, `triage-bot`, `doc-
 
 ### Deferral policy
 
-Low and nit findings get filed as GitHub issues at `severity:low`/`severity:nit`; the nit tier is the deferred tier, no separate label (ADR-0037). The deferred set is `label:severity:low,severity:nit -label:ready-for-implementer`. The implementer does NOT pick them up in isolation. Instead — per **[ADR-0020](../adr/0020-fleet-orchestration.md)**, which amends ADR-0016's flat cap of 2 — every dispatched implementer run drains nits across two PRs. The **fix PR** bundles directory-adjacent deferred nits, cap `min(floor(total / 2), 4)`. A separate **sidecar cleanup PR** drains the rest, cap `max(floor(total / 2), 8)`, chunked at 12 issues per PR. `total` is the repo's open low/nit count. The promoter's spare-capacity `mode=cleanup-sweep` dispatch drains repos that get no qualifying work — so cold-code nits no longer wait on coincidental adjacency.
+Low and nit findings get filed as GitHub issues at `severity:low`/`severity:nit`; the nit tier is the deferred tier, no separate label (ADR-0037). The deferred set is `label:severity:low,severity:nit -label:ready-for-implementer`. The implementer does NOT pick them up in isolation. Two distinct mechanisms drain them (per **[ADR-0020](../adr/0020-fleet-orchestration.md)**/[ADR-0029](../adr/0029-promoter-owns-nit-adjacency.md), amending ADR-0016's flat cap of 2): (1) a dispatched **fix PR** rides along directory-adjacent deferred nits the promoter pre-selected — the **adjacency bundle**, cap `min(floor(total / 2), 4)`, limited to nits in a file the fix actually touched; and (2) the promoter's spare-capacity **`mode=cleanup-sweep`** dispatch opens a *separate* cleanup PR draining a bounded batch of the remaining low/nit issues, cap `max(floor(total / 2), 8)`, chunked at 12 per PR, on repos that get no qualifying feature work. `total` is the repo's open low/nit count. (The Mode-A per-PR "sidecar" was retired by #119 — adjacency-bundle ride-along plus the separate cleanup-sweep replace it — so cold-code nits no longer wait on coincidental adjacency.)
 
 Medium findings are never deferred; an item not worth a dedicated fix is a Nit (`severity:nit`) (ADR-0037).
 

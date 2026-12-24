@@ -1,20 +1,18 @@
 name: claude-pr-review (reusable)
-# Canonical reusable workflow - per ADR-0018. Subscribing projects invoke this
-# via a thin caller stub:
-#   uses: jaetill/agentic-dev-environment/.github/workflows/claude-pr-review.yml@<ref>
-# with `secrets: inherit`. Do NOT inline-copy this into projects - inlined
-# copies are exactly the drift ADR-0018 eliminates.
+# The PR checks every app calls through a thin stub (ADR-0018):
+#   uses: jaetill/agentic-dev-environment/.github/workflows/claude-pr-review.yml@main
 #
-# Per ADR-0011 section 9 - runs code-reviewer + security-reviewer + the
-# test/doc agents + destructive-change detection against the PR diff.
-# Reconciled 2026-05-21 from game-night-pwa's de-facto-current inlined copy.
+# ADR-0055: scripts decide whether tests pass, and one AI reviewer reads the
+# change. The reviewer returns JSON and can't post or push; a script checks its
+# quotes, comments, and passes or fails.
+#
+# Branch protection in every repo requires these job names: code-review,
+# security-review, review-lead, functional-test, e2e-test and
+# destructive-change-check. Renaming or removing one blocks every PR until
+# protection is changed too.
 
 on:
   workflow_call:
-    # ADR-0048: declare the secrets this reusable consumes so callers can pass
-    # them explicitly (scoped) instead of `secrets: inherit`. required:false +
-    # GITHUB_TOKEN swapped to ${{ github.token }} below → inherit callers keep
-    # working AND explicit callers need only name what's below.
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: false
@@ -25,787 +23,183 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
-  id-token: write   # required by anthropics/claude-code-action for OIDC
 
 jobs:
-  # detect-node — reports whether the repo has a Node app surface (root
-  # package.json) and whether it has a Playwright suite. The required test
-  # jobs (functional-test on `node`, e2e-test on `e2e`) read
-  # this to decide per-STEP whether to run the suite or pass by contract;
-  # they never skip the whole job, because a skipped REQUIRED check blocks
-  # the merge rather than satisfying it (ADR-0024). test-writer is not a
-  # required check, so it still job-skips on node=='false'. Subscribing app
-  # repos have a package.json, so node='true' and the suites run as before.
-  detect-node:
-    runs-on: ubuntu-latest
-    outputs:
-      node: ${{ steps.d.outputs.node }}
-      e2e: ${{ steps.d.outputs.e2e }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: d
-        run: |
-          if [ -f package.json ]; then
-            echo "node=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "node=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No root package.json — npm-based test jobs will skip."
-          fi
-          # A Playwright config is what says "this repo has an e2e suite".
-          # Without one, `npx playwright test` still runs: it picks up the
-          # Vitest files by name and crashes on them.
-          if compgen -G 'playwright.config.*' > /dev/null; then
-            echo "e2e=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "e2e=false" >> "$GITHUB_OUTPUT"
-          fi
-
+  # ── The reviewer ─────────────────────────────────────────────────────────────
   code-review:
-    # Skip on bot-initiated runs (e.g. test-writer pushed new tests, triggering
-    # synchronize with github.actor=claude[bot]). The action itself rejects bot
-    # runs with "Workflow initiated by non-human actor" — short-circuit at the
-    # workflow level instead so PR status checks stay green.
-    # Bot-skip guard intentionally removed per the autonomous-team
-    # architecture (ADR-0026). Implementer-authored PRs (actor: claude[bot])
-    # MUST be reviewed; otherwise branch protection's required checks
-    # report SKIPPED, which GitHub treats as satisfied, which would let
-    # bot-authored PRs bypass review entirely. The 3-attempt cap on the
-    # implementer's fix-iteration job is the real loop guard, not this.
     runs-on: ubuntu-latest
-    timeout-minutes: 15   # generous; reviews typically run 2–5 min
+    timeout-minutes: 25
+    outputs:
+      result: ${{ steps.review.outputs.result }}
     steps:
-      # Dependabot short-circuit (ADR-0052). Dependabot-authored PRs get a
-      # read-only token and NO secrets, so CLAUDE_CODE_OAUTH_TOKEN is
-      # unavailable and the claude-code-action step below would fail — leaving
-      # this REQUIRED check red forever and the PR un-mergeable. A *skipped*
-      # job does not satisfy a required check (ADR-0024), so the job must RUN
-      # and exit green: this step reports success for dependabot, and the real
-      # work below is gated off for dependabot via its own `if:`.
-      #
-      # Guard uses `github.event.pull_request.user.login` (the PR AUTHOR), not
-      # `github.actor` (the run INITIATOR). Under workflow_call the
-      # `github.event.pull_request` context propagates from the caller's
-      # `pull_request` trigger — every other job in this reusable already reads
-      # `github.event.pull_request.*` (number, head.ref) and works, confirming
-      # it's available. `github.actor` would mis-fire on a human synchronize of
-      # a dependabot branch (or vice-versa); the author is the correct,
-      # stable axis.
-      - name: Dependabot — short-circuit review to green
-        if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
-        run: echo "::notice::Dependabot PR — review battery short-circuited to green (cannot auth; npm-audit + gitleaks + lockfile still gate; only patch/minor auto-merge)."
+      # Dependabot PRs get no secrets, so the reviewer can't run on them
+      # (ADR-0052). Their tests, audit and secret scan still do.
+      - name: Dependabot — nothing to review
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        run: echo "::notice::Dependabot PR — no AI review. Tests, npm-audit and gitleaks still gate."
       - uses: actions/checkout@v4
-        if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
-        with:
-          fetch-depth: 0   # need full history to compute PR diff
-      - name: Run code-reviewer agent
-        if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
-        uses: anthropics/claude-code-action@d5726de019ec4498aa667642bc3a80fca83aa102 # v1
-        with:
-          # Authenticate against the one Claude Max subscription via OAuth.
-          # Do NOT add anthropic_api_key here: claude-code-action, given
-          # both an OAuth token and an API key, picks the API key — a
-          # pay-per-token account the fleet does not fund. OAuth-only
-          # keeps every fleet repo on Max. (Removed 2026-05-22: an
-          # inherited stale ANTHROPIC_API_KEY routed one repo's CI to a
-          # depleted account — billing_error. The fleet runs on Max.)
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # The action's sticky-comment / buffered-inline-comment flow is
-          # designed for @claude-mention triggers; on bare pull_request events
-          # the post step reports "No buffered inline comments" and nothing
-          # gets posted. Bypass that by having the agent shell out to `gh pr
-          # comment` directly, which is reliable on every event type.
-          show_full_output: true
-          # Allow runs initiated by claude[bot] (i.e. implementer-authored
-          # PRs and synchronize events from agent commits). Loop prevention
-          # is done by the implementer's 3-attempt cap, not by skipping
-          # bot-initiated runs here.
-          # Note: github-actions[bot] was added (#472) for release-please PRs,
-          # but this identity is shared by any workflow-authored PR, not only
-          # release-please. Per #473, the architect job (which has Write+Edit
-          # tools) is guarded off for github-actions[bot] via its job-level if:
-          # condition, bounding the prompt-injection blast radius to read-only
-          # agents for any non-human-authored PR.
-          allowed_bots: 'claude[bot],jaetill-ai-triage-team[bot],github-actions[bot],dependabot[bot]'
-          prompt: |
-            Act as the code-reviewer subagent defined in .claude/agents/code-reviewer.md.
-
-            Review the diff between origin/${{ github.base_ref }} and HEAD.
-            Run `git diff origin/${{ github.base_ref }}...HEAD` to get the diff,
-            then read whatever surrounding files you need for context.
-
-            ## Your output (ONE thing to post — the review-lead does the rest)
-
-            A PR comment with the human-readable summary. Post a SINGLE PR comment via:
-              gh pr comment ${{ github.event.pull_request.number }} --body-file -
-            (read the body from stdin via a heredoc).
-
-            The comment must:
-              - Lead with `## Code Review (claude-sonnet-4-6)`
-              - Group findings by severity: Critical / High / Medium / Low / Nit
-              - Cite file paths and line numbers
-              - End with a line of the EXACT form (parsed by the gate step):
-                  `VERDICT: BLOCK` if any Critical or High findings exist
-                  `VERDICT: APPROVE-WITH-COMMENTS` if only Medium/Low/Nit
-                  `VERDICT: APPROVE` if no findings at all
-              - Say "No issues found." in the body if there are no findings
-
-            ### Do NOT file issues (ADR-0053 review-lead)
-
-            You no longer file GitHub issues. The **review-lead** job runs after
-            you, reads your comment, dedups across all reviewers, classifies each
-            finding on-diff vs off-diff, and files ONLY the off-diff ones. Your
-            job is the comment above — it is the review-lead's input. Do NOT run
-            `gh issue create`, and do NOT apply `ready-for-implementer`.
-
-            After posting the comment, exit the agent session normally.
-          claude_args: |
-            --model claude-sonnet-4-6
-            --permission-mode bypassPermissions
-            --allowed-tools Bash,Read,Glob,Grep
-            --append-system-prompt "Follow the platform standards in docs/standards/."
-      # Gate removed (ADR-0053 / #595 Phase 2): the review-lead job's consolidated
-      # gate is the single enforcement now (it independently scans the latest peer
-      # comments for Critical/High, so a code-review BLOCK still blocks via the
-      # lead). code-review reports findings; it no longer gates. `review / review-lead`
-      # is the gating required check fleet-wide.
-      #
-      # IMPORTANT — code-review MUST REMAIN a required status check. It is now
-      # report-only (no gate step), but its report is the review-lead's input.
-      # If it is dropped from branch-protection required checks, a skipped or
-      # timed-out review could merge and the lead would consolidate incomplete
-      # input — releasing un-reviewed code. "report-only" ≠ "optional": required
-      # guarantees the review RUNS; the lead owns the verdict. Do NOT un-require it.
-
-  functional-test:
-    needs: detect-node
-    # This is a REQUIRED status check. It must report `success`, never
-    # `skipped`, on a no-app repo — a skipped required check is NOT treated
-    # as satisfied by branch protection (it blocks the merge), even though
-    # the status rollup renders green. So the job always runs; the real
-    # steps are step-gated on node=='true', and a no-suite repo passes by
-    # contract via the first step. See ADR-0024. App repos (node=='true')
-    # are unchanged: the pass-by-contract step skips, the suite runs.
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      # Dependabot short-circuit (ADR-0052) — see code-review for the full
-      # rationale. The functional-tester agent needs CLAUDE_CODE_OAUTH_TOKEN,
-      # unavailable on dependabot PRs, so this REQUIRED check would fail
-      # forever. Report green for dependabot; every real step below carries
-      # `&& github.event.pull_request.user.login != 'dependabot[bot]'`.
-      - name: Dependabot — short-circuit functional-test to green
-        if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
-        run: echo "::notice::Dependabot PR — review battery short-circuited to green (cannot auth; npm-audit + gitleaks + lockfile still gate; only patch/minor auto-merge)."
-      - name: No app surface — pass by contract
-        if: needs.detect-node.outputs.node != 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
-        run: echo "::notice::No root package.json — no functional suite to run. Required check passes by contract (ADR-0024)."
-      - uses: actions/checkout@v4
-        if: needs.detect-node.outputs.node == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
         with:
           fetch-depth: 0
+          persist-credentials: false
+      # A platform PR is reviewed by its own version of the reviewer.
+      - uses: actions/checkout@v4
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        with:
+          repository: jaetill/agentic-dev-environment
+          ref: ${{ github.repository == 'jaetill/agentic-dev-environment' && github.event.pull_request.head.sha || 'main' }}
+          path: .platform
+          sparse-checkout: actions/review
+          persist-credentials: false
       - uses: actions/setup-node@v4
-        if: needs.detect-node.outputs.node == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
         with:
-          node-version: 22
-          cache: npm
+          node-version: 24
+      # So the reviewer can read the libraries the code calls. A failure here
+      # shows in functional-test.
       - name: Install dependencies
-        if: needs.detect-node.outputs.node == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        continue-on-error: true
         run: |
-          npm ci
-          # Guard the lambda install — repos without a backend lambda
-          # (e.g. splendor, ai-teacher) have no lambda/package-lock.json,
-          # and an unconditional `npm ci --prefix lambda` fails EUSAGE
-          # there (platform issue #32). Mirrors claude-implementer.yml.
-          # Use if/then so a real `npm ci --prefix lambda` integrity failure
-          # propagates (fails the step) instead of being swallowed by `|| echo`
-          # — the A && B || C short-circuit masked B's failure (#48/#49). The
-          # guard still lets backend-less repos skip cleanly (#32).
-          if [ -f lambda/package-lock.json ]; then
-            npm ci --prefix lambda
-          else
-            echo "no lambda deps — skipping"
-          fi
-      - name: Run unit tests (captures output for agent)
-        id: unit
-        if: needs.detect-node.outputs.node == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
-        run: |
-          set +e
-          npm test > /tmp/test-output.txt 2>&1
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
-          cat /tmp/test-output.txt
-      - name: Run functional-tester agent
-        if: needs.detect-node.outputs.node == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
-        uses: anthropics/claude-code-action@d5726de019ec4498aa667642bc3a80fca83aa102 # v1
+          for dir in . lambda; do
+            if [ -f "$dir/package-lock.json" ]; then npm ci --ignore-scripts --prefix "$dir"; fi
+          done
+      - id: review
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        uses: ./.platform/actions/review
         with:
+          base: origin/${{ github.base_ref }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          show_full_output: true
-          # Allow runs initiated by claude[bot] (i.e. implementer-authored
-          # PRs and synchronize events from agent commits). Loop prevention
-          # is done by the implementer's 3-attempt cap, not by skipping
-          # bot-initiated runs here.
-          allowed_bots: 'claude[bot],jaetill-ai-triage-team[bot],github-actions[bot],dependabot[bot]'
-          prompt: |
-            Act as the functional-tester subagent defined in .claude/agents/functional-tester.md.
 
-            The project's test suite (`npm test`) has already run. Its output is at
-            /tmp/test-output.txt and its exit code was ${{ steps.unit.outputs.exit }}.
-            A later step fails this check when that code is not 0, whatever you conclude.
-
-            Steps:
-            1. Read /tmp/test-output.txt for pass/fail counts.
-            2. If the exit code is not 0 but no test failed, say what stopped the run.
-            3. If failures exist, classify each per the agent spec:
-               REAL BUG / TEST BUG / ENVIRONMENT / FLAKE.
-               For REAL BUG: read the failing test + the code it tests
-               (use `git diff origin/${{ github.base_ref }}...HEAD` for diff context).
-            4. Post a SINGLE PR comment via:
-                 gh pr comment ${{ github.event.pull_request.number }} --body-file -
-               (read body from stdin via heredoc).
-
-            The comment must:
-              - Lead with `## Functional Test Run (claude-sonnet-4-6)`
-              - State pass/fail counts and total runtime
-              - For each failure: classification, file:line, suspected cause, reproduction command
-              - End with a one-line verdict: PASS, FAIL (blocking), or FAIL (non-blocking due to environment)
-              - Say "All tests pass." if there are no failures
-          claude_args: |
-            --model claude-sonnet-4-6
-            --permission-mode bypassPermissions
-            --allowed-tools Bash,Read,Glob,Grep
-            --append-system-prompt "Follow the platform standards in docs/standards/."
-      # Last, so the agent's comment is there to read. The agent only comments;
-      # this is what makes the required check red when tests fail.
-      - name: Fail the check if the tests failed
-        if: needs.detect-node.outputs.node == 'true' && github.event.pull_request.user.login != 'dependabot[bot]' && steps.unit.outputs.exit != '0'
+  # Posts the review and fails if something must be fixed. No AI here.
+  review-lead:
+    needs: code-review
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Stop if the review didn't finish
+        if: needs.code-review.result != 'success'
         run: |
-          echo "::error::npm test exited ${{ steps.unit.outputs.exit }}. See the Functional Test Run comment."
+          echo "::error::This change was not reviewed, so it can't pass. See the code-review job, then re-run it."
           exit 1
+      - uses: actions/checkout@v4
+        if: needs.code-review.outputs.result != ''
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: needs.code-review.outputs.result != ''
+        with:
+          repository: jaetill/agentic-dev-environment
+          ref: ${{ github.repository == 'jaetill/agentic-dev-environment' && github.event.pull_request.head.sha || 'main' }}
+          path: .platform
+          sparse-checkout: actions/review
+          persist-credentials: false
+      - name: Post the review and decide
+        if: needs.code-review.outputs.result != ''
+        env:
+          RESULT: ${{ needs.code-review.outputs.result }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node .platform/actions/review/report.mjs
 
-  test-writer:
-    needs: detect-node
-    # test-writer is NOT a required status check (see detect-node header), so
-    # job-skipping is safe here — no required check is left unsatisfied.
-    # Dependabot PRs get no CLAUDE_CODE_OAUTH_TOKEN, so skip the agent.
-    if: needs.detect-node.outputs.node == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
-    # Bot-skip guard intentionally removed per the autonomous-team
-    # architecture (ADR-0026). Implementer-authored PRs (actor: claude[bot])
-    # MUST be reviewed; otherwise branch protection's required checks
-    # report SKIPPED, which GitHub treats as satisfied, which would let
-    # bot-authored PRs bypass review entirely. The 3-attempt cap on the
-    # implementer's fix-iteration job is the real loop guard, not this.
+  # Security is part of the one review now. This name stays because branch
+  # protection requires it.
+  security-review:
+    needs: code-review
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          echo "Covered by code-review (ADR-0055), which finished: ${{ needs.code-review.result }}"
+          [ "${{ needs.code-review.result }}" = success ]
+
+  # ── Tests: scripts only, on every PR including Dependabot's ──────────────────
+  # Both always run, because a repo without the suite must still report a pass
+  # (ADR-0024).
+  functional-test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          # Check out the PR head branch so commits push back to it.
-          ref: ${{ github.event.pull_request.head.ref }}
-          # Use a token that can push to the PR branch. GITHUB_TOKEN
-          # has write to contents per the workflow-level permissions block.
-          token: ${{ github.token }}
+      - id: has
+        run: |
+          if [ -f package.json ]; then echo "app=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No root package.json — nothing to test here (ADR-0024)."; fi
       - uses: actions/setup-node@v4
+        if: steps.has.outputs.app == 'true'
         with:
           node-version: 22
           cache: npm
       - name: Install dependencies
+        if: steps.has.outputs.app == 'true'
         run: |
           npm ci
-          # Guard the lambda install — repos without a backend lambda
-          # (e.g. splendor, ai-teacher) have no lambda/package-lock.json,
-          # and an unconditional `npm ci --prefix lambda` fails EUSAGE
-          # there (platform issue #32). Mirrors claude-implementer.yml.
-          # Use if/then so a real `npm ci --prefix lambda` integrity failure
-          # propagates (fails the step) instead of being swallowed by `|| echo`
-          # — the A && B || C short-circuit masked B's failure (#48/#49). The
-          # guard still lets backend-less repos skip cleanly (#32).
-          if [ -f lambda/package-lock.json ]; then
-            npm ci --prefix lambda
-          else
-            echo "no lambda deps — skipping"
-          fi
-      - name: Run test-writer agent
-        uses: anthropics/claude-code-action@d5726de019ec4498aa667642bc3a80fca83aa102 # v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          show_full_output: true
-          # Allow runs initiated by claude[bot] (i.e. implementer-authored
-          # PRs and synchronize events from agent commits). Loop prevention
-          # is done by the implementer's 3-attempt cap, not by skipping
-          # bot-initiated runs here.
-          allowed_bots: 'claude[bot],jaetill-ai-triage-team[bot],github-actions[bot],dependabot[bot]'
-          prompt: |
-            Act as the test-writer subagent defined in .claude/agents/test-writer.md
-            in **reviewer mode** (per issue #25 / ADR-0026 follow-up).
-
-            ## Role at PR time
-
-            You are a coverage REVIEWER, not a test author at this stage.
-            Test authoring belongs in the implementer's Mode A pipeline
-            (per issue #25 redesign). Your job here is to verify that
-            the PR includes adequate tests for its changes, and post
-            findings if it doesn't. **You do NOT push commits to this PR.**
-
-            ## Steps
-
-            1. List the changed source files in this PR:
-                 git diff --name-only origin/${{ github.base_ref }}...HEAD \
-                   | grep -E '^(lambda/.*\.(js|mjs)|src/js/.*\.js)$' \
-                   | grep -v -E '\.test\.|\.spec\.' || true
-            2. For each changed source file, check whether a corresponding
-               tests/*.test.js covers the diff's added/changed behavior.
-               Read the test file's content. Don't trust file existence
-               alone; verify the assertions actually exercise the new code.
-            3. Identify each coverage gap (changed function/code path with
-               no corresponding assertion).
-            4. Note each coverage gap in your PR comment (step 5). You no
-               longer file GitHub issues — the **review-lead** job runs after
-               you, dedups findings across all reviewers, classifies them
-               on-diff vs off-diff (ADR-0053), and files only the off-diff
-               ones. Do NOT run `gh issue create`.
-            5. Post a SINGLE PR comment via:
-                 gh pr comment ${{ github.event.pull_request.number }} --body-file -
-
-            The comment must:
-              - Lead with `## Test Coverage (claude-sonnet-4-6)`
-              - List each changed source file + its coverage status
-                (covered / partial / uncovered)
-              - For uncovered files: cite the function/path that lacks a test
-              - End with `Coverage adequate.` OR
-                `Coverage gaps found — see findings above (review-lead routes them).` OR
-                `Manual integration test recommended:` for paths the
-                test framework can't easily exercise
-
-            ## Hard rules
-
-            - Do NOT commit or push anything. Test-writing happens in the
-              implementer's Mode A pipeline now, not at PR time.
-            - Do NOT modify production code.
-            - Do NOT file Low/Nit findings (PR comment only).
-            - Skip terraform/, docs/, .github/, .claude/ — not code that
-              benefits from unit tests.
-          claude_args: |
-            --model claude-sonnet-4-6
-            --permission-mode bypassPermissions
-            --allowed-tools Bash,Read,Glob,Grep
-            --append-system-prompt "Follow the platform standards in docs/standards/. You are in REVIEWER mode per issue #25 — do not push commits."
+          if [ -f lambda/package-lock.json ]; then npm ci --prefix lambda; fi
+      - name: Run unit tests
+        if: steps.has.outputs.app == 'true'
+        run: npm test
 
   e2e-test:
-    needs: detect-node
-    # REQUIRED status check — see the functional-test header and ADR-0024.
-    # Always runs and concludes `success`; real steps are step-gated on
-    # e2e=='true'; repos without a Playwright suite pass by contract. A skipped
-    # required check
-    # blocks the merge, so this job must never skip.
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      # Dependabot short-circuit (ADR-0052) — see code-review. e2e-test is a
-      # REQUIRED check; report green for dependabot and gate every real step.
-      - name: Dependabot — short-circuit e2e-test to green
-        if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
-        run: echo "::notice::Dependabot PR — review battery short-circuited to green (cannot auth; npm-audit + gitleaks + lockfile still gate; only patch/minor auto-merge)."
-      - name: No e2e suite — pass by contract
-        if: needs.detect-node.outputs.e2e != 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
-        run: echo "::notice::No Playwright config — no e2e suite to run. Required check passes by contract (ADR-0024)."
       - uses: actions/checkout@v4
-        if: needs.detect-node.outputs.e2e == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
-        with:
-          fetch-depth: 0
+      # Without a config, `playwright test` picks up the Vitest files and crashes.
+      - id: has
+        run: |
+          if compgen -G 'playwright.config.*' > /dev/null; then echo "suite=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No Playwright config — no browser tests here (ADR-0024)."; fi
       - uses: actions/setup-node@v4
-        if: needs.detect-node.outputs.e2e == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: steps.has.outputs.suite == 'true'
         with:
           node-version: 22
           cache: npm
       - name: Install dependencies
-        if: needs.detect-node.outputs.e2e == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: steps.has.outputs.suite == 'true'
         run: npm ci
-      # Browser binary and system libraries are installed SEPARATELY, and only
-      # the first is allowed to fail the job.
-      #
-      # `playwright install --with-deps chromium` shells out to apt-get against
-      # archive.ubuntu.com. On 2026-08-19 that mirror stalled and the step sat
-      # there until the job's 25-minute budget killed it — three times, on a
-      # REQUIRED check, which blocks merges in every repo consuming this
-      # reusable. The 592ms test suite never ran once.
-      #
-      # Deliberately NOT solved with the Playwright container image: this
-      # reusable is shared, and the image version must match each repo's own
-      # @playwright/test version or Chromium is missing. ai-teacher is on
-      # 1.60.x and game-night-pwa on 1.59.x today, so any single pinned image
-      # breaks one of them. `npx playwright install` resolves the browser build
-      # from the repo's own installed version, which is version-agnostic.
       - name: Cache Playwright browsers
-        if: needs.detect-node.outputs.e2e == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: steps.has.outputs.suite == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('**/package-lock.json') }}
           restore-keys: playwright-${{ runner.os }}-
       - name: Install Playwright browser
-        if: needs.detect-node.outputs.e2e == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: steps.has.outputs.suite == 'true'
         timeout-minutes: 6
         run: npx playwright install chromium
-      # System libs, best effort. GitHub's ubuntu runner images already carry
-      # nearly everything Chromium needs, so a failure here is usually a no-op
-      # — and a hung apt must cost 4 minutes, not the whole job. If a library
-      # genuinely is missing the suite fails in seconds with a clear launch
-      # error, which is a far better signal than a 25-minute silent hang.
+      # Best effort: the runner image already has these, and a slow apt mirror
+      # once hung this required check (#614).
       - name: Install Playwright system deps (best effort)
-        if: needs.detect-node.outputs.e2e == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: steps.has.outputs.suite == 'true'
         timeout-minutes: 4
         continue-on-error: true
         run: npx playwright install-deps chromium
-      - name: Run e2e suite (captures output for agent)
-        id: e2e
-        if: needs.detect-node.outputs.e2e == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
-        run: |
-          set +e
-          npx playwright test --reporter=list > /tmp/e2e-output.txt 2>&1
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
-          cat /tmp/e2e-output.txt
-      - name: Run e2e-tester agent
-        if: needs.detect-node.outputs.e2e == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
-        uses: anthropics/claude-code-action@d5726de019ec4498aa667642bc3a80fca83aa102 # v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          show_full_output: true
-          # Allow runs initiated by claude[bot] (i.e. implementer-authored
-          # PRs and synchronize events from agent commits). Loop prevention
-          # is done by the implementer's 3-attempt cap, not by skipping
-          # bot-initiated runs here.
-          allowed_bots: 'claude[bot],jaetill-ai-triage-team[bot],github-actions[bot],dependabot[bot]'
-          prompt: |
-            Act as the e2e-tester subagent defined in .claude/agents/e2e-tester.md.
-
-            The Playwright suite has already run. Its output is at
-            /tmp/e2e-output.txt and its exit code was ${{ steps.e2e.outputs.exit }}.
-
-            Steps:
-            1. Read /tmp/e2e-output.txt — count pass/fail, identify each failure.
-            2. For each failing spec, classify per the agent spec:
-               REAL BUG / TEST BUG / ENVIRONMENT / FLAKE.
-               - REAL BUG: read the failing spec + the application code it
-                 exercises (use `git diff origin/${{ github.base_ref }}...HEAD`
-                 for what changed in this PR).
-               - TEST BUG: the spec's assertion is wrong (e.g. asserts on a
-                 URL format that legitimately changed).
-               - ENVIRONMENT: dev server didn't start, browser couldn't reach
-                 localhost, etc.
-               - FLAKE: passes on rerun. Per ADR-0004 §6, do NOT recommend
-                 quarantine — recommend fix or remove.
-            3. Post a SINGLE PR comment via:
-                 gh pr comment ${{ github.event.pull_request.number }} --body-file -
-
-            The comment must:
-              - Lead with `## End-to-End Test Run (claude-sonnet-4-6)`
-              - State pass/fail counts and total runtime
-              - For each failure: classification, file:line, suspected cause
-              - End with verdict: PASS, FAIL (blocking), or FAIL (env-only)
-              - Say "All e2e specs pass." if everything is green
-          claude_args: |
-            --model claude-sonnet-4-6
-            --permission-mode bypassPermissions
-            --allowed-tools Bash,Read,Glob,Grep
-            --append-system-prompt "Follow the platform standards in docs/standards/."
+      - name: Run browser tests
+        if: steps.has.outputs.suite == 'true'
+        run: npx playwright test --reporter=list
       - name: Upload Playwright report on failure
-        if: ${{ needs.detect-node.outputs.e2e == 'true' && (failure() || steps.e2e.outputs.exit != '0') && github.event.pull_request.user.login != 'dependabot[bot]' }}
+        if: failure() && steps.has.outputs.suite == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: playwright-report/
+          path: |
+            playwright-report/
+            test-results/
           retention-days: 7
-      # Last, so the agent's comment and the report are there to read. The run
-      # step above records the exit code instead of failing, so without this
-      # the required check is green even when specs fail.
-      - name: Fail the check if any spec failed
-        if: needs.detect-node.outputs.e2e == 'true' && github.event.pull_request.user.login != 'dependabot[bot]' && steps.e2e.outputs.exit != '0'
-        run: |
-          echo "::error::Playwright exited ${{ steps.e2e.outputs.exit }}. See the End-to-End Test Run comment."
-          exit 1
 
-  doc-keeper:
-    # doc-keeper runs in REVIEWER MODE (issue #24 — mirrors test-writer /
-    # issue #25). It posts doc-update RECOMMENDATIONS as a PR comment; it
-    # does not commit. A workflow token cannot push `.github/workflows/`
-    # changes anyway, and reviewer-mode keeps every doc edit under the same
-    # human-reviewed PR flow as code.
-    #
-    # Bot-skip guard intentionally removed per the autonomous-team
-    # architecture (ADR-0026). Implementer-authored PRs (actor: claude[bot])
-    # MUST be reviewed; otherwise branch protection's required checks
-    # report SKIPPED, which GitHub treats as satisfied, which would let
-    # bot-authored PRs bypass review entirely. The 3-attempt cap on the
-    # implementer's fix-iteration job is the real loop guard, not this.
-    #
-    # doc-keeper is NOT a required status check, so job-skipping is safe here.
-    # Dependabot PRs get no CLAUDE_CODE_OAUTH_TOKEN — skip the agent (ADR-0052).
-    if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Run doc-keeper agent
-        uses: anthropics/claude-code-action@d5726de019ec4498aa667642bc3a80fca83aa102 # v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          show_full_output: true
-          # Allow runs initiated by claude[bot] (i.e. implementer-authored
-          # PRs and synchronize events from agent commits). Loop prevention
-          # is done by the implementer's 3-attempt cap, not by skipping
-          # bot-initiated runs here.
-          allowed_bots: 'claude[bot],jaetill-ai-triage-team[bot],github-actions[bot],dependabot[bot]'
-          prompt: |
-            Act as the doc-keeper subagent defined in .claude/agents/doc-keeper.md
-            in **reviewer mode** (per issue #24 — mirrors test-writer / issue #25).
-
-            ## Role at PR time
-
-            You are a documentation REVIEWER, not a doc author at this stage.
-            Your job is to verify the PR keeps documentation in sync with its
-            changes, and to post recommendations where it doesn't. **You do
-            NOT push commits to this PR.**
-
-            ## Steps
-
-            1. Inspect the diff: `git diff origin/${{ github.base_ref }}...HEAD`.
-            2. Determine whether the changes warrant doc updates:
-               - New Lambda, route, env var, or AWS resource → CLAUDE.md table
-                 (Lambda functions, env vars, API routes, etc.) needs updating
-               - New ADR-worthy decision → check docs/adr/ has a corresponding
-                 entry (don't draft one; that's the architect's job)
-               - Behavioral change to a user-facing feature → README or
-                 docs/runbooks/ may need a touch
-               - Pure refactor / test additions / dependency bumps → no doc
-                 changes needed
-            3. Post a SINGLE PR comment via:
-                 gh pr comment ${{ github.event.pull_request.number }} --body-file -
-
-            The comment must:
-              - Lead with `## Doc Keeper (claude-sonnet-4-6)`
-              - For each doc file needing an update: name the file, the
-                section, and the specific change recommended
-              - Say "No doc updates needed." if documentation is already in sync
-
-            ## Hard rules
-
-            - Do NOT commit or push anything. Documentation edits land through
-              the implementer's normal pipeline or the PR author — not at PR
-              time. (Reviewer mode, per issue #24.)
-            - Do NOT modify production code under any circumstance.
-            - Do NOT touch docs/adr/ — ADRs are the architect's domain.
-          claude_args: |
-            --model claude-sonnet-4-6
-            --permission-mode bypassPermissions
-            --allowed-tools Bash,Read,Glob,Grep
-            --append-system-prompt "Follow the platform standards in docs/standards/. You are in REVIEWER mode per issue #24 — do not push commits. Don't write ADRs."
-
-  security-review:
-    # Bot-skip guard intentionally removed per the autonomous-team
-    # architecture (ADR-0026). Implementer-authored PRs (actor: claude[bot])
-    # MUST be reviewed; otherwise branch protection's required checks
-    # report SKIPPED, which GitHub treats as satisfied, which would let
-    # bot-authored PRs bypass review entirely. The 3-attempt cap on the
-    # implementer's fix-iteration job is the real loop guard, not this.
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      # Dependabot short-circuit (ADR-0052) — see code-review. security-review
-      # is a REQUIRED check; report green for dependabot, gate the real steps.
-      # Note: dependabot dependency security still rests on npm-audit + gitleaks
-      # + lockfile integrity + semver (the secret-free gates), not this agent.
-      - name: Dependabot — short-circuit security-review to green
-        if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
-        run: echo "::notice::Dependabot PR — review battery short-circuited to green (cannot auth; npm-audit + gitleaks + lockfile still gate; only patch/minor auto-merge)."
-      - uses: actions/checkout@v4
-        if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
-        with:
-          fetch-depth: 0
-      - name: Run security-reviewer agent
-        if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
-        uses: anthropics/claude-code-action@d5726de019ec4498aa667642bc3a80fca83aa102 # v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          show_full_output: true
-          # Allow runs initiated by claude[bot] (i.e. implementer-authored
-          # PRs and synchronize events from agent commits). Loop prevention
-          # is done by the implementer's 3-attempt cap, not by skipping
-          # bot-initiated runs here.
-          allowed_bots: 'claude[bot],jaetill-ai-triage-team[bot],github-actions[bot],dependabot[bot]'
-          prompt: |
-            Act as the security-reviewer subagent defined in .claude/agents/security-reviewer.md.
-
-            Run a security review on the diff between origin/${{ github.base_ref }}
-            and HEAD. Get the diff via `git diff origin/${{ github.base_ref }}...HEAD`
-            and read whatever surrounding files you need for context.
-
-            ## Your outputs (TWO things to post)
-
-            ### 1. A PR comment with the human-readable summary
-
-            Post a SINGLE PR comment via:
-              gh pr comment ${{ github.event.pull_request.number }} --body-file -
-
-            The comment must:
-              - Lead with `## Security Review (claude-sonnet-4-6)`
-              - Group findings by severity: Critical / High / Medium / Low
-              - Focus on injection, authn/authz, secrets, IAM scope, input validation
-              - Cite file paths and line numbers
-              - End with a line of the EXACT form (parsed by gate step):
-                  `VERDICT: BLOCK` if any Critical or High findings exist
-                  `VERDICT: APPROVE-WITH-COMMENTS` if only Medium/Low
-                  `VERDICT: APPROVE` if no findings at all
-              - Say "No security issues found." in the body if there are no findings
-
-            ### Do NOT file issues (ADR-0053 review-lead)
-
-            You no longer file GitHub issues. The **review-lead** job runs after
-            you and the other peers, dedups across all of you, classifies each
-            finding on-diff vs off-diff, and files ONLY the off-diff ones. Post
-            your comment above (it is the review-lead's input); do NOT run
-            `gh issue create`, and do NOT apply `ready-for-implementer`.
-          claude_args: |
-            --model claude-sonnet-4-6
-            --permission-mode bypassPermissions
-            --allowed-tools Bash,Read,Glob,Grep
-            --append-system-prompt "Follow the platform standards in docs/standards/."
-      # Gate removed (ADR-0053 / #595 Phase 2): the review-lead job's consolidated
-      # gate is the single enforcement now — it independently scans the latest
-      # peer comments for Critical/High, so a security-review BLOCK still blocks
-      # via the lead. security-review reports findings; it no longer gates.
-      #
-      # IMPORTANT — security-review MUST REMAIN a required status check. Report-
-      # only (no gate step) but its report drives the lead. Un-requiring it would
-      # let a skipped/timed-out security review merge un-reviewed code. Do NOT
-      # drop it from branch-protection required checks.
-
-  # ── review-lead: consolidate peer findings, route, file off-diff only ────────
-  # ADR-0053 review-lead amendment (#587). The peers (code-review / security-
-  # review / test-writer) report findings as PR comments but no longer file
-  # issues. This job dedups across them, classifies each finding on-diff vs
-  # off-diff, files ONLY off-diff findings, and posts one consolidated summary.
-  # Phase 1: the peers' own gate steps still enforce the Critical/High BLOCK
-  # (the in-code guardrail that a lead can't suppress a security finding); the
-  # LEAD-VERDICT here is advisory. (Collapsing the peer gates into a single
-  # review-lead required check is Phase 2 — needs a branch-protection change.)
-  # `needs` only the always-run required reviewers; test-writer is conditional,
-  # so its comment is read opportunistically if present.
-  review-lead:
-    needs: [code-review, security-review]
-    if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Run review-lead agent
-        uses: anthropics/claude-code-action@d5726de019ec4498aa667642bc3a80fca83aa102 # v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          show_full_output: true
-          allowed_bots: 'claude[bot],jaetill-ai-triage-team[bot],github-actions[bot],dependabot[bot]'
-          prompt: |
-            Act as the review-lead subagent defined in .claude/agents/review-lead.md.
-
-            Consolidate the peer reviewers' findings on PR #${{ github.event.pull_request.number }}.
-
-            1. Read the peer comments:
-                 gh api repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments \
-                   --jq '.[] | select(.body | test("^## (Code Review|Security Review|Test Coverage)")) | .body'
-            2. Get the diff to classify on-diff vs off-diff:
-                 git diff --name-only origin/${{ github.base_ref }}...HEAD
-                 git diff origin/${{ github.base_ref }}...HEAD
-            3. Dedup findings across reviewers — match on SUBSTANCE (same
-               file/endpoint + concern), not file:line.
-            4. Classify each deduped finding: on-diff (about a line this PR
-               changed — do NOT file; resolved on the PR) vs off-diff
-               (pre-existing/adjacent — file). When unsure, treat as on-diff.
-            5. Dedup off-diff findings against existing issues, open AND closed:
-                 gh issue list --state all --label "origin:internal-review" \
-                   --json number,title,state --limit 300
-               Respect the filing floor (${{ vars.REVIEW_FILE_MIN_SEVERITY || 'medium' }}, ADR-0049);
-               never file Low/Nit; never apply ready-for-implementer.
-            6. File ONLY surviving off-diff findings:
-                 gh issue create --title "[review-lead] <file> — <one-line>" \
-                   --label "type:defect,severity:<critical|high|medium>,origin:internal-review" \
-                   --body "<From PR / what's wrong / suggested fix>. Off-diff finding consolidated by review-lead per ADR-0053. Awaiting human dispatch."
-            7. Post ONE consolidated comment to the PR:
-                 gh pr comment ${{ github.event.pull_request.number }} --body-file -
-               Lead with `## Review Lead Summary`, list deduped findings by
-               severity, tag each `[on-diff]` or `[off-diff -> #N]`, and end with
-               `LEAD-VERDICT: BLOCK | APPROVE-WITH-COMMENTS | APPROVE`
-               (BLOCK if any on-diff Critical/High).
-
-            Trust boundary: you may NOT silently dismiss a peer Critical/High
-            finding. If you judge one a false positive, keep it in the summary
-            marked `lead-assessed: likely false positive (reasoning)` — never
-            drop it. The peers' own gate steps still independently block
-            Critical/High, so nothing you do can let one through.
-          claude_args: |
-            --model claude-sonnet-4-6
-            --permission-mode bypassPermissions
-            --allowed-tools Bash,Read,Glob,Grep
-            --append-system-prompt "Follow the platform standards in docs/standards/."
-      - name: "Enforce gate (review-lead consolidated verdict)"
-        if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
-        # ADR-0053 / #595 Phase 2. The consolidated gate. Two signals:
-        #   1. the lead's own LEAD-VERDICT line
-        #   2. an INDEPENDENT scan of the PEER comments for Critical/High
-        #      headers — this is the trust-boundary guardrail in code: the lead
-        #      cannot suppress a peer Critical/High, because this step blocks on
-        #      a peer Crit/High regardless of what the lead's verdict says.
-        # Phase 2 keeps the per-peer gate steps too until #595 swaps branch
-        # protection to require `review / review-lead`; this step is harmless
-        # alongside them (defense in depth) and becomes the sole gate after
-        # the peer gates are removed.
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          lead=$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
-            --jq '[.[] | select(.body | startswith("## Review Lead Summary"))] | last | .body // ""')
-          # Only the LATEST comment per reviewer — mirrors the per-peer gates'
-          # `| last`. Scanning ALL historical comments would keep blocking on a
-          # Critical the PR already fixed in an earlier round (caught in #597 review).
-          cr_body=$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
-            --jq '[.[] | select(.body | startswith("## Code Review"))] | last | .body // ""')
-          sec_body=$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
-            --jq '[.[] | select(.body | startswith("## Security Review"))] | last | .body // ""')
-          peers="${cr_body}"$'\n'"${sec_body}"
-          # Signal 1: lead verdict
-          verdict_block=0
-          if echo "$lead" | grep -q '^LEAD-VERDICT: BLOCK$'; then
-            verdict_block=1
-            echo "::notice::LEAD-VERDICT says BLOCK."
-          fi
-          # Signal 2 (guardrail): independent Critical/High scan over peer comments
-          severity_block=0
-          if echo "$peers" | awk '
-            /^### Critical/ || /^### High/ { in_section=1; next }
-            /^### / || /^---/ { in_section=0; next }
-            in_section && /^- / { print; exit 0 }
-            END { exit 1 }
-          ' >/dev/null 2>&1; then
-            severity_block=1
-            echo "::notice::Independent scan found a peer Critical/High finding."
-          fi
-          if [[ -z "$lead" && $severity_block -eq 0 ]]; then
-            echo "::warning::No review-lead comment and no peer Crit/High; treating as APPROVE (don't punish a tooling failure)."
-            exit 0
-          fi
-          if [[ $verdict_block -eq 1 || $severity_block -eq 1 ]]; then
-            echo "::error::Review-lead BLOCKED merge. (lead_verdict=$verdict_block, peer_severity=$severity_block)"
-            exit 1
-          fi
-          echo "Review-lead: no blocking findings. Job passing."
-
+  # ── Changes that need an ADR (ADR-0003) ──────────────────────────────────────
   destructive-change-check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     outputs:
       requires-adr: ${{ steps.detect.outputs.requires-adr }}
       categories: ${{ steps.detect.outputs.categories }}
@@ -951,91 +345,5 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
-              body: `🛑 This PR contains changes in ADR-gated categories: \`${categories.join(", ")}\`.\n\nMerge is blocked until a paired ADR is Accepted. The architect agent will draft one.`,
+              body: `🛑 This PR contains changes in ADR-gated categories: \`${categories.join(", ")}\`.\n\nIt needs an ADR before merging.`,
             });
-
-  ensure-labels:
-    # Pre-creates the ADR-0026 label taxonomy so the reviewers can apply
-    # them when filing defect issues. Idempotent — won't fail if labels
-    # already exist. Runs in parallel with the reviewers; reviewers may
-    # need to retry the first gh issue create if labels haven't landed
-    # yet, but in practice this completes in <5s.
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions:
-      issues: write
-    steps:
-      - name: Pre-create labels (idempotent)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Severity labels
-          gh --repo "${{ github.repository }}" label create severity:critical    --color B60205 --description "Critical issue — must fix before merge" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create severity:high        --color D93F0B --description "High-severity issue — must fix before merge" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create severity:medium      --color FBCA04 --description "Medium-severity issue — should fix soon" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create severity:low         --color 0E8A16 --description "Low-severity issue — nice to fix" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create severity:nit         --color BFD4F2 --description "Stylistic nit — author's discretion" 2>/dev/null || true
-          # Origin labels (ADR-0044 axis; per ADR-0026 trust tiers)
-          gh --repo "${{ github.repository }}" label create origin:internal-review  --color 5319E7 --description "Filed by an internal-review agent (code-reviewer / security-reviewer / test-writer / doc-keeper)" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create origin:sentry           --color 1D76DB --description "Sentry-originated production signal (ADR-0044 origin axis)" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create origin:cloudwatch       --color 1D76DB --description "CloudWatch-originated production signal (ADR-0044 origin axis)" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create origin:production-signal --color 1D76DB --description "Filed from a production signal (drift / dep advisory)" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create origin:external-request --color C5DEF5 --description "Filed from an external request (feedback widget / human prompt)" 2>/dev/null || true
-          # Type axis (ADR-0044) — reviewer agents file type:defect
-          gh --repo "${{ github.repository }}" label create type:defect            --color 0052CC --description "Work type axis: defect (ADR-0044)" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create type:feature           --color 0052CC --description "Work type axis: feature (ADR-0044)" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create type:process-flaw      --color 0052CC --description "Work type axis: process-flaw (ADR-0044)" 2>/dev/null || true
-          # Lifecycle labels
-          gh --repo "${{ github.repository }}" label create ready-for-implementer  --color 0E8A16 --description "Cleared for implementer agent to engage" 2>/dev/null || true
-          gh --repo "${{ github.repository }}" label create wontfix                --color FFFFFF --description "Triaged but not actionable" 2>/dev/null || true
-
-  invoke-architect-if-gated:
-    needs: destructive-change-check
-    # Bot-skip removed per ADR-0026 — implementer-authored PRs that
-    # trip destructive-change-detector still need an ADR drafted.
-    # github-actions[bot] is excluded here (per #473): this is the only job
-    # whose claude-code-action step has Write+Edit tools, making it the
-    # highest-risk target for prompt injection via release-please or other
-    # workflow-authored PRs. Read-only agents (code-reviewer, security-reviewer,
-    # etc.) still run for github-actions[bot] PRs — only the ADR-drafting path
-    # is blocked, since a well-formed release PR should never need an ADR anyway.
-    # Dependabot exclusion (ADR-0052): a dep bump that trips `new-external-dep`
-    # must not invoke the (unauthenticated, and Write/Edit-armed) architect on a
-    # read-only dependabot token. Majors stay manual; minors/patches auto-merge.
-    if: needs.destructive-change-check.outputs.requires-adr == 'true' && github.actor != 'github-actions[bot]' && github.event.pull_request.user.login != 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20   # slightly higher; architect drafts + commits an ADR
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Run architect agent for ADR drafting
-        uses: anthropics/claude-code-action@d5726de019ec4498aa667642bc3a80fca83aa102 # v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          show_full_output: true
-          # Allow runs initiated by claude[bot] (i.e. implementer-authored
-          # PRs and synchronize events from agent commits). Loop prevention
-          # is done by the implementer's 3-attempt cap, not by skipping
-          # bot-initiated runs here.
-          allowed_bots: 'claude[bot],jaetill-ai-triage-team[bot],github-actions[bot],dependabot[bot]'
-          prompt: |
-            Act as the architect subagent defined in .claude/agents/architect.md (headless mode).
-
-            This PR contains changes in ADR-gated categories: ${{ needs.destructive-change-check.outputs.categories }}.
-
-            First, inspect the diff (`git diff origin/${{ github.base_ref }}...HEAD`)
-            to confirm the gating is correct. If the categorization is a false
-            positive, post a single PR comment via:
-              gh pr comment ${{ github.event.pull_request.number }} --body-file -
-            saying so, then stop — do not commit a no-op ADR.
-
-            Otherwise, draft a paired ADR in MADR 4.x format addressing the
-            real categories. Commit it as `docs/adr/NNNN-*.md` with
-            `Status: Proposed` and push to the PR's head branch. Then post a
-            PR comment summarizing what you drafted (also via `gh pr comment`).
-          claude_args: |
-            --model claude-opus-4-6
-            --permission-mode bypassPermissions
-            --allowed-tools Bash,Read,Write,Edit,Glob,Grep
-            --append-system-prompt "Follow MADR 4.x format with the platform's three documented extensions."
