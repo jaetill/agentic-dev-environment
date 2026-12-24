@@ -1,0 +1,63 @@
+name: review
+description: One reviewer reads a change and returns findings as JSON. It cannot post or push (ADR-0055).
+
+inputs:
+  base:
+    description: Commit or ref the change is compared with
+    required: true
+  claude_code_oauth_token:
+    description: Claude subscription token
+    required: true
+  model:
+    description: Model that reviews
+    default: claude-opus-5-6
+
+outputs:
+  result:
+    description: JSON matching schema.json
+    value: ${{ steps.check.outputs.result }}
+
+runs:
+  using: composite
+  steps:
+    - id: prompt
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        DIR: ${{ github.action_path }}
+      run: |
+        git rev-parse --verify --quiet "$BASE^{commit}" > /dev/null || { echo "::error::Base $BASE is not in this checkout."; exit 1; }
+        {
+          echo 'text<<PROMPT_END_7f3a'
+          sed "s|__BASE__|$BASE|g" "$DIR/prompt.md"
+          echo 'PROMPT_END_7f3a'
+          echo "schema=$(cat "$DIR/schema.json")"
+        } >> "$GITHUB_OUTPUT"
+
+    - id: claude
+      uses: anthropics/claude-code-action@d5726de019ec4498aa667642bc3a80fca83aa102 # v1
+      with:
+        # OAuth only: given an API key as well, the action bills the key.
+        claude_code_oauth_token: ${{ inputs.claude_code_oauth_token }}
+        # The job's own token, limited by the job's `permissions`. Without it the
+        # action swaps in an app token, and refuses to run on any PR that edits
+        # the workflow calling it.
+        github_token: ${{ github.token }}
+        allowed_bots: '*'
+        prompt: ${{ steps.prompt.outputs.text }}
+        claude_args: |
+          --model ${{ inputs.model }}
+          --max-turns 80
+          --allowed-tools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(node -e:*),Bash(ls:*)"
+          --json-schema '${{ steps.prompt.outputs.schema }}'
+
+    - id: check
+      shell: bash
+      env:
+        RESULT: ${{ steps.claude.outputs.structured_output }}
+      run: |
+        if ! jq -e '.findings | type == "array"' <<< "$RESULT" > /dev/null 2>&1; then
+          echo "::error::The reviewer returned no result, so this change has not been reviewed. Re-run the job."
+          exit 1
+        fi
+        echo "result=$(jq -c . <<< "$RESULT")" >> "$GITHUB_OUTPUT"

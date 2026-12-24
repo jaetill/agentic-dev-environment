@@ -1,6 +1,6 @@
 # ADR-0049: Per-repo review issue-filing severity floor
 
-- **Status:** Proposed
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md)
 - **Date:** 2026-06-20
 - **Implementation:** Pending behind human ratification of this PR + setting `REVIEW_FILE_MIN_SEVERITY=high` on the platform repo
 - **Deciders:** Jason

@@ -1,13 +1,13 @@
 ---
 name: standards-ci-cd
-description: Use when the user asks how CI/CD is operated — build matrix, deploy gates, who can ship, what triggers a deploy. Covers AI shipping authority + 5 ADR-gated change categories + GitHub Actions OIDC patterns.
+description: Use when the user asks how CI/CD is operated — build matrix, deploy gates, who can ship, what triggers a deploy. Covers human approval of production deploys + 5 ADR-gated change categories + GitHub Actions OIDC patterns.
 ---
 
 # Standard 02 — CI/CD
 
-GitHub Actions. AI agents have shipping authority within scoped change categories (per ADR-0003). All deploys go through OIDC roles — no static IAM keys. One OIDC role per app, scoped to specific repo+branch.
+GitHub Actions. Every production deploy waits for a human to approve it (ADR-0043). All deploys go through OIDC roles — no static IAM keys. One OIDC role per app, scoped to specific repo+branch.
 
-5 change categories the AI may ship without human approval, each gated by specific checks. Everything else requires human-in-loop review.
+5 change categories need an ADR before merging. Everything else merges once its checks pass.
 
 **Read the full standard for any operational question:** `${CLAUDE_PLUGIN_ROOT}/skills/standards-ci-cd/standard.md`
 

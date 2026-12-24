@@ -42,12 +42,12 @@ Headless workers, narrow scope, restricted tools. Each has a focused system prom
 
 | Subagent | Role | Cadence |
 |---|---|---|
-| `architect` (headless) | Autonomous ADR drafting from PR diffs when no human is in the conversation | On ADR-gated PR |
-| `code-reviewer` | PR review against standards (incl. clarity/naming gap from ADR-0005) | On every PR |
-| `security-reviewer` | Injection, secrets, authn/authz, dep CVEs | On every PR |
-| `functional-tester` | Functional + integration test authoring/running | On PR + on staging |
+| `architect` (headless) | ADR drafting | On demand (`/adr`) |
+| `code-reviewer` | Review against standards (incl. clarity/naming gap from ADR-0005) | On demand (`/review`). PRs use `actions/review` instead ([ADR-0055](../adr/0055-fewer-agents-scripts-decide.md)) |
+| `security-reviewer` | Injection, secrets, authn/authz, dep CVEs | On demand (`/security-review`) |
+| `functional-tester` | Functional + integration test authoring/running | On demand |
 | `e2e-tester` | Playwright end-to-end test authoring/running | On merge to main + on tag |
-| `test-writer` | Unit test authoring on new/changed code | On PR if coverage drops |
+| `test-writer` | Unit test authoring on new/changed code | On demand |
 | `doc-keeper` | README, runbook, API doc upkeep, dashboards drift detection | On merge to main |
 | `release-captain` | Release notes, version bumps, tagging, publish, Sentry release | On Conventional-Commits-driven release PR |
 | `dep-watcher` | Dependabot/Renovate PR review | On dep PRs |
@@ -183,7 +183,7 @@ Cached reads charged at ~10% of normal cost. This typically reduces the *effecti
 
 | Trigger | Budget | Mechanism |
 |---|---|---|
-| PR opened (full review battery) | ≤90s wall time | code-reviewer + security-reviewer + destructive-change-detector run **in parallel** |
+| PR opened | ≤10 min | One reviewer, the test suites and destructive-change detection run in parallel (ADR-0055) |
 | Merge to main (deploy + e2e) | ≤5 min | e2e-tester runs after dev deploy completes |
 | Tag created (release flow) | ≤8 min | release-captain + Sentry release + publish in sequence |
 | Agent response time (interactive) | <5s for Haiku; <30s for Sonnet; <2 min for Opus | Per Anthropic's published p95 latencies |
@@ -230,12 +230,11 @@ Each anomaly path is documented in the agent's system prompt as an explicit fall
 When multiple agents need to run on the same input and don't depend on each other, the head agent invokes them in parallel via a single message with multiple Agent tool calls:
 
 ```
-PR opened →
+/review →
   Head agent invokes (in one parallel batch):
     - code-reviewer
     - security-reviewer
-    - destructive-change-detector
-  → all three return → head agent aggregates → posts PR comment
+  → both return → head agent combines the results
 ```
 
 ### Sequential pipeline (when dependencies exist)
@@ -259,8 +258,8 @@ The fastest agent invocations are triggered by hooks rather than by explicit hea
 ```
 PR opened →
   GitHub Actions workflow triggers →
-    workflow invokes `code-reviewer` directly (no head-agent involvement) →
-      result posted as PR comment
+    the reviewer returns findings as JSON (no head-agent involvement) →
+      a script checks them, comments, and passes or fails
 ```
 
 This pattern eliminates a head-agent round trip for fully-automated work.
@@ -269,8 +268,8 @@ This pattern eliminates a head-agent round trip for fully-automated work.
 
 | Trigger | Agents involved | Pattern |
 |---|---|---|
-| PR opened or updated | code-reviewer, security-reviewer, destructive-change-detector, test-writer (if coverage drops) | Parallel fan-out via GitHub Actions |
-| ADR-gated PR (one of 5 categories per ADR-0003) | architect (subagent) drafts ADR; merge blocked until ADR Accepted | Sequential |
+| PR opened or updated | One reviewer (`actions/review`). Tests and destructive-change detection are scripts | GitHub Actions, per ADR-0055 |
+| ADR-gated PR (one of 5 categories per ADR-0003) | None. The PR is labelled, and needs an ADR before merging | Label only |
 | Merge to main | doc-keeper updates docs; e2e-tester on dev | Parallel |
 | release-please opens release PR | release-captain | Sequential (Tier 1 → Tier 2 if needed) |
 | Tag created | release-captain (publish + Sentry release); deploy workflow | Sequential |

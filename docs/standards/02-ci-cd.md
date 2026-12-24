@@ -13,7 +13,7 @@ How code goes from commit to production. The platform's working assumption is th
 | Promotion | Fully automated up to prod; **the prod deploy waits for human approval** (GitHub Environment protection, ADR-0043) |
 | Approval gates | AI gates code (review battery + auto-merge); **a human gates ship-to-users** (the protected prod deploy). Human also via ADR for 5 specific change categories (see §4). |
 | Deploy strategy | Per-stack defaults with automated rollback |
-| CI gates on PR | Lint + type + test + security + AI-review (code-reviewer + security-reviewer) + destructive-change detector |
+| CI gates on PR | Lint + type + test + security + one AI review (ADR-0055) + destructive-change detector |
 | Visibility | Digest (daily/weekly), decision queue, incident-only pings |
 
 ## 1. Environment topology
@@ -93,8 +93,7 @@ These three are intentional decision moments, not routine review.
 | Unit tests | Per testing standard (forthcoming) |
 | Integration tests | Per testing standard |
 | Security scan | Dependency CVE scan, SAST (per quality-gates standard) |
-| AI code review | `code-reviewer` subagent runs against the diff |
-| AI security review | `security-reviewer` subagent runs against the diff |
+| AI review | One reviewer covers correctness and security and must prove its findings ([ADR-0055](../adr/0055-fewer-agents-scripts-decide.md)) |
 | Conventional Commit format | PR title format check |
 | Destructive-change detection | Detects `DROP`, `ALTER COLUMN ... DROP`, mass deletes; labels PR `requires-adr` if found |
 
@@ -208,7 +207,7 @@ Each scaffolded project references reusable workflows from this repo (`workflows
 | `ci-python.yml` | Lint+type+test+security+build for Python projects |
 | `ci-typescript.yml` | Lint+type+test+security+build for TS/Node projects |
 | `ci-iac.yml` | `terraform validate` / `cdk synth`, tflint, tfsec/checkov |
-| `claude-pr-review.yml` | Triggers code-reviewer + security-reviewer + destructive-change detector |
+| `claude-pr-review.yml` | One AI review, unit tests, browser tests, destructive-change detector |
 | `release-please.yml` | release-please action wired with Conventional Commits |
 | `deploy-dev.yml` | Reusable deploy-to-dev (parameterized by stack) |
 | `deploy-staging.yml` | Reusable deploy-to-staging |
