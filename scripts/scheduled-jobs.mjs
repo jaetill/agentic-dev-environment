@@ -47,9 +47,10 @@ function api(path) {
 
 /** A repo's workflows, with the runs of each one whose file has a schedule. */
 function load(repo) {
-  // GitHub also lists workflows whose file is gone from the default branch.
+  // GitHub also lists workflows whose file is gone from the default branch. ci-health
+  // skips itself: a red run already says so, and today's run isn't finished yet.
   const present = new Set(api(`${repo}/contents/.github/workflows`).map((f) => f.path));
-  return api(`${repo}/actions/workflows?per_page=100`).workflows.filter((wf) => present.has(wf.path)).map((wf) => {
+  return api(`${repo}/actions/workflows?per_page=100`).workflows.filter((wf) => present.has(wf.path) && wf.name !== 'ci-health').map((wf) => {
     if (wf.state !== 'active') return wf;
     const file = Buffer.from(api(`${repo}/contents/${wf.path}`).content, 'base64').toString('utf8');
     if (!/^\s*schedule:/m.test(file)) return wf;
