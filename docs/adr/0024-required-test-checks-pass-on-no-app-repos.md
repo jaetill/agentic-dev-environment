@@ -79,6 +79,13 @@ Option B was rejected because it diverges the platform repo's required-context l
 - The fix PR is itself subject to the deadlock it cures (its own `functional-test`/`e2e-test` skip → blocked). It and the three already-blocked platform PRs (#100, #101, #103) require a one-time human admin merge to land; `enforce_admins=false` permits this. After the fix lands, subsequent platform PRs flow automatically.
 - The bot/CI token cannot push `.github/workflows/` changes (lacks `workflow` scope by design); this change is pushed by the human.
 
+## Amendment (2026-12-23): `e2e-test` reads the suite, not the app
+
+`e2e-test` was gated on `package.json`, so app repos with no Playwright suite ran `npx playwright test` anyway. Playwright picked up their Vitest files, crashed on them, and the agent reported a blocking failure on PRs that were fine. The job then concluded `success`, because its run step records the exit code and nothing acted on it.
+
+- `detect-node` now also reports `e2e`, true when the root has a `playwright.config.*`. `e2e-test` runs on that, and other repos pass by contract as above.
+- A last step fails the job when Playwright exits non-zero, which is what keeps the gate honest for repos that do have a suite.
+
 ## Links
 
 - [ADR-0018](0018-workflow-distribution.md) — the reusable review workflow this modifies.
