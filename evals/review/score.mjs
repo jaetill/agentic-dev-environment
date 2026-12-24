@@ -9,7 +9,7 @@ export function scoreCase(kase, findings) {
     const about = new RegExp(bug.match, 'i');
     return findings.some(
       (f) =>
-        bug.file.split('|').some((path) => f.file.startsWith(path)) &&
+        bug.file.split('|').some((path) => `/${f.file}`.includes(`/${path}`)) &&
         about.test(`${f.title} ${f.failure}`),
     );
   });

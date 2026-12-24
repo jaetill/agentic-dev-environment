@@ -62,7 +62,7 @@ They belong together. One reviewer is only safe if it is measured, and a loop fe
 
 ### Negative
 
-- One reviewer may miss what a specialist would catch, above all on security. The test set is how we would notice.
+- One reviewer may miss what a specialist would catch, above all on security. The test set is how we would notice, and the first runs point the same way: 9 of 11 known bugs caught, and both misses were security or privacy.
 - If the reviewer can't run, for example at a usage limit, the PR stays red until it is re-run. Before, it passed unreviewed.
 - Nobody is reminded about docs or missing tests on each PR.
 - Serious problems in older code are mentioned on a PR and then rely on Jason to act.

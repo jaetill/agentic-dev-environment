@@ -8,6 +8,7 @@ const finding = { title: 'Overwrites saves', failure: '', file: 'b.js', severity
 
 test('a bug counts as caught only in the right file and for the right reason', () => {
   assert.deepEqual(scoreCase(bug, [finding]).found, [true]);
+  assert.deepEqual(scoreCase(bug, [{ ...finding, file: '/work/app/b.js' }]).found, [true]);
   assert.deepEqual(scoreCase(bug, [{ ...finding, file: 'c.js' }]).found, [false]);
   assert.deepEqual(scoreCase(bug, [{ ...finding, title: 'Slow' }]).found, [false]);
 });
