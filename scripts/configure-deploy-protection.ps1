@@ -1,45 +1,57 @@
-# configure-deploy-protection.ps1 — ADR-0043 phase 1
+# configure-deploy-protection.ps1 - ADR-0056
 #
-# Creates/updates GitHub Environments with a required-reviewer protection rule
-# so every prod deploy waits for the maintainer's approval. Idempotent: PUT
-# replaces the environment's protection settings; re-running converges.
+# For each app: only the default branch may deploy to production, and nobody has
+# to approve it. Run it only after the app's deploy.yml checks the live site and
+# can go back (the workflow file ship.yml exists on the default branch); the
+# script skips apps where it doesn't.
 #
-# Per ADR-0043:
-#   - game-night-pwa, splendor  -> protect the existing `github-pages` env
-#     (deploy.yml already targets it; docs.yml is build-only and unaffected).
-#   - meal-planner, jaetill-portal, draft, carto -> create/protect `production`
-#     (each repo's deploy.yml gains `environment: production` in a paired PR).
-#   - ai-teacher -> deferred to phase 2 (Vercel auto-deploy bypasses GitHub;
-#     converts directly to Actions-driven deploy behind the protected env).
+# The branch rule comes first on purpose. The AWS deploy roles trust the
+# environment, so without it a workflow on any branch could deploy.
 #
-# Usage: pwsh scripts/configure-deploy-protection.ps1   (requires gh auth as the maintainer)
+# Usage: pwsh scripts/configure-deploy-protection.ps1   (needs gh signed in as the owner)
 
 $ErrorActionPreference = 'Stop'
-
-$reviewerId = (gh api user --jq '.id')
-if (-not $reviewerId) { throw "Could not resolve the authenticated user's id via 'gh api user'." }
-Write-Host "Required reviewer: user id $reviewerId"
 
 $targets = @(
     @{ repo = 'game-night-pwa'; env = 'github-pages' },
     @{ repo = 'splendor';       env = 'github-pages' },
     @{ repo = 'meal-planner';   env = 'production' },
     @{ repo = 'jaetill-portal'; env = 'production' },
-    @{ repo = 'draft';          env = 'production' },
-    @{ repo = 'carto';          env = 'production' }
-    # ai-teacher: phase 2 (ADR-0043) — Vercel conversion issue tracks it.
+    @{ repo = 'draft';          env = 'production' }
 )
 
-foreach ($t in $targets) {
-    $body = @{ reviewers = @(@{ type = 'User'; id = [int]$reviewerId }) } | ConvertTo-Json -Depth 4
-    $tmp = New-TemporaryFile
-    [System.IO.File]::WriteAllText($tmp.FullName, $body, (New-Object System.Text.UTF8Encoding($false)))
-    gh api -X PUT "repos/jaetill/$($t.repo)/environments/$($t.env)" --input $tmp.FullName | Out-Null
-    Remove-Item $tmp.FullName
-    # Verify
-    $check = gh api "repos/jaetill/$($t.repo)/environments/$($t.env)" | ConvertFrom-Json
-    $hasReviewer = ($check.protection_rules | Where-Object { $_.type -eq 'required_reviewers' }) -ne $null
-    Write-Host ("{0}/{1}: required_reviewers={2}" -f $t.repo, $t.env, $hasReviewer)
-    if (-not $hasReviewer) { throw "Protection rule missing on $($t.repo)/$($t.env)" }
+function Set-DeployEnvironment($path, $reviewers) {
+    $body = @{
+        reviewers                = @($reviewers)
+        deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true }
+    } | ConvertTo-Json -Depth 5
+    $body | gh api -X PUT $path --input - | Out-Null
+    if ($LASTEXITCODE) { throw "Could not update $path" }
 }
-Write-Host "Deploy protection converged across the fleet (ADR-0043 phase 1)."
+
+foreach ($t in $targets) {
+    $repo = "repos/jaetill/$($t.repo)"
+    $path = "$repo/environments/$($t.env)"
+    $branch = gh api $repo --jq .default_branch
+
+    gh api "$repo/contents/.github/workflows/ship.yml?ref=$branch" --silent
+    if ($LASTEXITCODE) { Write-Host "$($t.repo): skipped, ship.yml is not on $branch yet"; continue }
+
+    # Keep whoever is a reviewer now until the branch rule is confirmed.
+    $current = gh api $path | ConvertFrom-Json
+    $rule = $current.protection_rules | Where-Object { $_.type -eq 'required_reviewers' }
+    $reviewers = @($rule.reviewers | Where-Object { $_ } | ForEach-Object { @{ type = $_.type; id = $_.reviewer.id } })
+    Set-DeployEnvironment $path $reviewers
+
+    $allowed = @(gh api "$path/deployment-branch-policies" --jq '.branch_policies[].name')
+    if ($allowed -notcontains $branch) {
+        gh api -X POST "$path/deployment-branch-policies" -f name=$branch | Out-Null
+        $allowed = @(gh api "$path/deployment-branch-policies" --jq '.branch_policies[].name')
+    }
+    if ($allowed.Count -ne 1 -or $allowed[0] -ne $branch) {
+        throw "$($t.repo): expected only $branch to be allowed, found: $($allowed -join ', '). The reviewer was left in place."
+    }
+
+    Set-DeployEnvironment $path @()
+    Write-Host "$($t.repo): $($t.env) deploys from $branch only, without approval"
+}

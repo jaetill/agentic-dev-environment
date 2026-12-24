@@ -1,11 +1,11 @@
 ---
 name: standards-ci-cd
-description: Use when the user asks how CI/CD is operated — build matrix, deploy gates, who can ship, what triggers a deploy. Covers human approval of production deploys + 5 ADR-gated change categories + GitHub Actions OIDC patterns.
+description: Use when the user asks how CI/CD is operated — build matrix, deploy gates, who can ship, what triggers a deploy. Covers automatic deploys with a live-site check and rollback + 5 ADR-gated change categories + GitHub Actions OIDC patterns.
 ---
 
 # Standard 02 — CI/CD
 
-GitHub Actions. Every production deploy waits for a human to approve it (ADR-0043). All deploys go through OIDC roles — no static IAM keys. One OIDC role per app, scoped to specific repo+branch.
+GitHub Actions. Production deploys run without approval; a script checks the live site and puts the last good version back if it is broken (ADR-0056). All deploys go through OIDC roles — no static IAM keys. One OIDC role per app, scoped to specific repo+branch.
 
 5 change categories need an ADR before merging. Everything else merges once its checks pass.
 

@@ -1,0 +1,24 @@
+name: last-good-deploy
+description: Finds the commit of the last successful run of the calling workflow (ADR-0056).
+
+outputs:
+  sha:
+    description: Commit to go back to
+    value: ${{ steps.find.outputs.sha }}
+
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+        BRANCH: ${{ github.ref_name }}
+      run: |
+        file="${WORKFLOW_REF%@*}"; file="${file##*/}"
+        sha=$(gh api "repos/$REPO/actions/workflows/$file/runs?status=success&branch=$BRANCH&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+        [[ -n "$sha" ]] || { echo "::error::No earlier successful deploy to go back to."; exit 1; }
+        echo "Going back to $sha"
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"

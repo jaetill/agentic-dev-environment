@@ -1,0 +1,35 @@
+name: verify-site
+description: After a deploy, checks that the live site is the one just built and that it opens (ADR-0056).
+
+inputs:
+  url:
+    description: Address of the live site
+    required: true
+  dist:
+    description: Folder that was just published
+    default: dist
+  expect-text:
+    description: Text a signed-out visitor sees once the app has started
+    default: ''
+  expect-url:
+    description: Start of the address the app sends a signed-out visitor to
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Install a browser
+      shell: bash
+      run: |
+        npm install --silent --no-save --prefix "$RUNNER_TEMP/verify" playwright-core@1.66.1
+        "$RUNNER_TEMP/verify/node_modules/.bin/playwright-core" install chromium
+    - name: Check the live site
+      shell: bash
+      env:
+        SITE_URL: ${{ inputs.url }}
+        DIST: ${{ inputs.dist }}
+        EXPECT_TEXT: ${{ inputs.expect-text }}
+        EXPECT_URL: ${{ inputs.expect-url }}
+        PLAYWRIGHT_DIR: ${{ runner.temp }}/verify
+        ACTION_DIR: ${{ github.action_path }}
+      run: node "$ACTION_DIR/verify.mjs"

@@ -1,0 +1,32 @@
+name: report-rollback
+description: Opens an issue for the repository owner when a deploy failed (ADR-0056).
+
+inputs:
+  rolled-back:
+    description: Result of the job that put the previous version back
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        OWNER: ${{ github.repository_owner }}
+        SHA: ${{ github.sha }}
+        RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        ROLLED_BACK: ${{ inputs.rolled-back }}
+      run: |
+        if [[ "$ROLLED_BACK" == success ]]; then
+          title="A deploy failed, and the previous version is back"
+          state="The previous version was put back and passed the same checks, so the site works."
+        else
+          title="The site may be broken: a deploy failed and so did going back"
+          state="Putting the previous version back did not work either. **Check the site now.**"
+        fi
+        gh issue create --title "$title" --assignee "$OWNER" --body "Commit $SHA did not deploy cleanly. $state
+
+        [What happened]($RUN)
+
+        The commit is still on the default branch. The next merge will try to deploy it again, so fix or revert it first."
