@@ -20,27 +20,23 @@ function overdue(runs, now) {
   return now - times[0] > Math.max(3 * usualGap, 3 * DAY);
 }
 
-/**
- * Problems in one repo, from GitHub's workflow list and recent scheduled runs
- * (newest first). `hasSchedule(workflow)` says if the file still has a schedule.
- */
-export function findProblems(repo, workflows, runs, hasSchedule = () => true, now = Date.now()) {
+/** Problems in one repo: its workflows, each with `runs`, its scheduled runs, newest first. */
+export function findProblems(repo, workflows, now = Date.now()) {
   const problems = [];
-  for (const wf of workflows) {
-    if (wf.state === 'disabled_inactivity') {
-      problems.push(`**${repo}: ${wf.name}** is off. GitHub stops schedules after 60 quiet days. [Turn it on](${wf.html_url})`);
+  for (const { name, state, html_url, runs = [] } of workflows) {
+    if (state === 'disabled_inactivity') {
+      problems.push(`**${repo}: ${name}** is off. GitHub stops schedules after 60 quiet days. [Turn it on](${html_url})`);
     }
-    if (wf.state !== 'active') continue;
-    const mine = runs.filter((r) => r.workflow_id === wf.id);
-    if (!mine.length || !hasSchedule(wf)) continue;
-    if (overdue(mine, now)) {
-      problems.push(`**${repo}: ${wf.name}** has not run on schedule since ${mine[0].created_at.slice(0, 10)}. [Workflow](${wf.html_url})`);
+    if (state !== 'active' || !runs.length) continue;
+    if (overdue(runs, now)) {
+      problems.push(`**${repo}: ${name}** has not run on schedule since ${runs[0].created_at.slice(0, 10)}. [Workflow](${html_url})`);
     }
-    const done = mine.filter((r) => r.status === 'completed');
-    if (done[0]?.conclusion !== 'failure') continue;
-    const firstGood = done.findIndex((r) => r.conclusion !== 'failure');
+    const done = runs.filter((r) => r.status === 'completed' && r.conclusion !== 'cancelled');
+    const failed = (r) => !['success', 'skipped', 'neutral'].includes(r.conclusion);
+    if (!done.length || !failed(done[0])) continue;
+    const firstGood = done.findIndex((r) => !failed(r));
     const streak = firstGood === -1 ? `all ${done.length} recent` : `its last ${firstGood}`;
-    problems.push(`**${repo}: ${wf.name}** failed ${streak} scheduled run(s). [Latest](${done[0].html_url})`);
+    problems.push(`**${repo}: ${name}** failed ${streak} scheduled run(s). [Latest](${done[0].html_url})`);
   }
   return problems;
 }
@@ -49,8 +45,17 @@ function api(path) {
   return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 64e6 }));
 }
 
-function fileText(path) {
-  return Buffer.from(api(path).content, 'base64').toString('utf8');
+/** A repo's workflows, with the runs of each one whose file has a schedule. */
+function load(repo) {
+  // GitHub also lists workflows whose file is gone from the default branch.
+  const present = new Set(api(`${repo}/contents/.github/workflows`).map((f) => f.path));
+  return api(`${repo}/actions/workflows?per_page=100`).workflows.filter((wf) => present.has(wf.path)).map((wf) => {
+    if (wf.state !== 'active') return wf;
+    const file = Buffer.from(api(`${repo}/contents/${wf.path}`).content, 'base64').toString('utf8');
+    if (!/^\s*schedule:/m.test(file)) return wf;
+    // Asked per workflow: on a shared page, a busy job would push a stopped one off.
+    return { ...wf, runs: api(`${repo}/actions/workflows/${wf.id}/runs?event=schedule&per_page=50`).workflow_runs };
+  });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -61,14 +66,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     .filter((line) => line && !line.startsWith('#'));
   // A repo that can't be read throws, so the job goes red instead of saying all is well.
   if (!repos.length) throw new Error('fleet/repos.txt lists no repos');
-  const problems = repos.flatMap((repo) =>
-    findProblems(
-      repo,
-      api(`repos/${owner}/${repo}/actions/workflows?per_page=100`).workflows,
-      api(`repos/${owner}/${repo}/actions/runs?event=schedule&per_page=100`).workflow_runs,
-      (wf) => /^\s*schedule:/m.test(fileText(`repos/${owner}/${repo}/contents/${wf.path}`)),
-    ),
-  );
+  const problems = repos.flatMap((repo) => findProblems(repo, load(`repos/${owner}/${repo}`)));
   console.error(`Checked ${repos.length} repos, found ${problems.length} problem(s).`);
   console.log(problems.map((p) => `- ${p}`).join('\n'));
 }
