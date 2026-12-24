@@ -181,7 +181,7 @@ if [[ "$SKIP_GITHUB" != "true" ]]; then
     "strict": true,
     "contexts": []
   },
-  "enforce_admins": true,
+  "enforce_admins": false,
   "required_pull_request_reviews": {
     "required_approving_review_count": 0,
     "require_code_owner_reviews": false

@@ -94,7 +94,7 @@ The following rules **must** be enabled on `main` for every project repo:
 - Require **linear history**
 - Do not allow force pushes
 - Do not allow deletions
-- Apply rules to administrators (no admin bypass — gates only work if they have teeth)
+- Do not apply rules to administrators (`enforce_admins: false`, ADR-0048). The owner needs the override for changes no check can pass, such as a destructive migration (ADR-0056)
 
 > **Do _not_ require branches to be up to date before merging** — the GitHub `strict` status-check flag stays **off**. [ADR-0021](../adr/0021-autonomous-merge.md)'s autonomous auto-merge squash-merges fix PRs without rebasing behind branches; under `strict` mode a behind PR's passing checks report back to GitHub as "expected" and the merge is permanently blocked. `scripts/configure-branch-protection.ps1` enforces `strict = false` on every repo — do not re-enable it.
 
@@ -142,4 +142,4 @@ When bootstrapping a new project, the `new-project.sh` script will:
 - ❌ **Direct push to `main`.** Defeats the AI review gate. Use a PR even for one-line fixes.
 - ❌ **Free-form commit messages on `main`.** Breaks release automation downstream.
 - ❌ **Merge commits or rebase merges.** Disables release-please's reading of main as a sequence of one-PR-one-decision events.
-- ❌ **Admin bypass of branch protection.** Gates with admin bypass aren't gates.
+- ❌ **Routine admin bypass of branch protection.** Only the owner uses it, for one named PR. Agents never do.
