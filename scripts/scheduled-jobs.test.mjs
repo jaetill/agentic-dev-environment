@@ -21,9 +21,11 @@ test('reports a job whose latest finished run failed, with how long it has been 
   assert.match(findProblems('app', job([run('startup_failure')]))[0], /failed all 1 recent/);
 });
 
-test('a cancelled run neither hides a failure nor counts as one', () => {
+test('one cancelled run neither hides a failure nor counts as one, but three in a row do', () => {
   assert.match(findProblems('app', job([run('cancelled'), run('failure')]))[0], /failed/);
   assert.deepEqual(findProblems('app', job([run('cancelled'), run('success')])), []);
+  const hangs = [0, 1, 2].map((d) => run('cancelled', d));
+  assert.match(findProblems('app', job(hangs))[0], /failed all 3 recent/);
 });
 
 test('stays quiet once the job works again, and about workflows without a schedule', () => {

@@ -31,10 +31,13 @@ export function findProblems(repo, workflows, now = Date.now()) {
     if (overdue(runs, now)) {
       problems.push(`**${repo}: ${name}** has not run on schedule since ${runs[0].created_at.slice(0, 10)}. [Workflow](${html_url})`);
     }
-    const done = runs.filter((r) => r.status === 'completed' && r.conclusion !== 'cancelled');
-    const failed = (r) => !['success', 'skipped', 'neutral'].includes(r.conclusion);
-    if (!done.length || !failed(done[0])) continue;
-    const firstGood = done.findIndex((r) => !failed(r));
+    const done = runs.filter((r) => r.status === 'completed');
+    const good = (r) => ['success', 'skipped', 'neutral'].includes(r.conclusion);
+    const firstGood = done.findIndex(good);
+    const bad = firstGood === -1 ? done : done.slice(0, firstGood);
+    // GitHub cancels a job that hits its time limit. One cancelled run may be a
+    // person's doing; three in a row is a job that hangs.
+    if (!bad.length || (bad.length < 3 && bad.every((r) => r.conclusion === 'cancelled'))) continue;
     const streak = firstGood === -1 ? `all ${done.length} recent` : `its last ${firstGood}`;
     problems.push(`**${repo}: ${name}** failed ${streak} scheduled run(s). [Latest](${done[0].html_url})`);
   }
