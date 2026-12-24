@@ -8,8 +8,8 @@
 # manifest in a reviewed PR — git history is the admission log.
 #
 # Why the manifest and NOT the `fleet` repo topic (the old #139/#39 resolver,
-# PR #554): membership is a CAPABILITY GRANT (FLEET_TOKEN scope, implementer
-# dispatch, auto-merge). Deriving it from a repo topic moved the trust boundary
+# PR #554): membership is a CAPABILITY GRANT (FLEET_TOKEN
+# scope). Deriving it from a repo topic moved the trust boundary
 # to an unaudited repo-settings write — anyone with repo-admin on a repo could
 # self-enroll by writing a topic (#555). Reading a reviewed committed file moves
 # the boundary back to "merge a reviewed code change". The manifest is also more

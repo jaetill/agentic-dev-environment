@@ -127,7 +127,6 @@ If all gates pass and PR **is** in an ADR-gated category: hold for paired ADR (s
 | Job | Action |
 |---|---|
 | Dependency CVE scan | If new CVE: open PR with the bump (Dependabot/Renovate) |
-| `dep-watcher` reviews open dep PRs | Auto-merges low-risk; flags high-risk for ADR |
 | Drift detection (IaC) | (Per IaC standard, forthcoming) |
 | Audit log retention | Trim old audit logs to repo size budget |
 
@@ -219,10 +218,9 @@ Implementation of these workflows happens in Task #15 (Wire reusable GitHub Acti
 
 ### Workflow reference & secret-forwarding policy (ADR-0048)
 
-- **First-party reusables ride `@main`.** App callers reference these platform reusables at `@main` (ADR-0034) so platform fixes propagate automatically. A `@main` ref on a *first-party* reusable is **accepted policy, not a supply-chain defect** — the mutable-ref risk is mitigated at the source (platform `main` is branch-protected: no force-push, no deletions, required checks + the ADR-0047 firewall). **Do not pin first-party reusables to a SHA** — it breaks propagation, can't auto-merge (the App-token validation gate rejects any caller-file edit on a PR), and can delay reusable security fixes from reaching apps.
+- **First-party reusables ride `@main`.** App callers reference these platform reusables at `@main` (ADR-0048) so platform fixes propagate automatically. A `@main` ref on a *first-party* reusable is **accepted policy, not a supply-chain defect** — the mutable-ref risk is mitigated at the source (platform `main` is branch-protected: no force-push, no deletions, required checks). **Do not pin first-party reusables to a SHA** — it breaks propagation and can delay reusable security fixes from reaching apps.
 - **Third-party actions are SHA-pinned** (`anthropics/claude-code-action`, `actions/*`, any non-first-party action), with a `# vX` comment. Pinning is for code we don't own.
-- **Forward only the secrets a reusable consumes — never `secrets: inherit`.** Pass an explicit minimal `secrets:` block: `claude-pr-review` → `CLAUDE_CODE_OAUTH_TOKEN`; `claude-implementer` → `CLAUDE_CODE_OAUTH_TOKEN`, `IMPLEMENTER_PAT`, `FLEET_APP_ID`, `FLEET_APP_PRIVATE_KEY`. This bounds a reusable's blast radius to what it actually needs.
-- Caller-workflow edits cannot pass the App-token validation gate on a PR, so they land via maintainer **admin-merge** — never leave such work `ready-for-implementer`.
+- **Forward only the secrets a reusable consumes — never `secrets: inherit`.** Pass an explicit minimal `secrets:` block: `claude-pr-review` → `CLAUDE_CODE_OAUTH_TOKEN`. This bounds a reusable's blast radius to what it actually needs.
 
 ## 9. Setup checklist
 

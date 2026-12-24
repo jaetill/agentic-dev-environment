@@ -69,7 +69,6 @@ npm error peerOptional vite@"^5.0.0" from @tailwindcss/vite
 In workflows to patch (anywhere `npm ci` appears):
 
 - `.github/workflows/claude-pr-review.yml` (typically 5+ occurrences)
-- `.github/workflows/claude-implementer.yml` (typically 6+ occurrences)
 - `.github/workflows/deploy.yml` (the deploy job's install step)
 
 PowerShell one-liner to apply across all workflows in the project:
@@ -140,12 +139,6 @@ Get-ChildItem .github\workflows\*.yml | ForEach-Object {
   $c = $c.Replace('branches: [master]', 'branches: [main]')
   [System.IO.File]::WriteAllText($_.FullName, $c, [System.Text.UTF8Encoding]::new($false))
 }
-```
-
-`claude-implementer.yml` also has a hardcoded PR URL check that needs project-name replacement:
-
-```
-startsWith(github.event.issue.pull_request.html_url, 'https://github.com/jaetill/<source-project>/pull/')
 ```
 
 Replace `<source-project>` with the new project's name.
@@ -280,48 +273,9 @@ Fires when any of the `claude-pr-review.yml` job steps fail in jobs like `code-r
 
 ---
 
-## 9. Finding-lifecycle policy is now in effect (calibration + deferral + Sentry pickup)
+## 9. Findings stay on the PR
 
-**Effective:** workspace commit landing ADR-0016 (2026-05-16 and later).
-
-**What changes for consumers:**
-
-- Reviewer-style agents (`code-reviewer`, `security-reviewer`, `triage-bot`, `doc-keeper`) will surface fewer Critical findings and more Low / Nit findings. The Criticals you DO see should be more reliable signal.
-- Reviewer agents will file low-severity findings as GitHub issues at **low/nit severity (`severity:low,severity:nit`)** — the nit tier IS the deferred tier; no separate label (ADR-0037). These accumulate in your issue backlog but **do not trigger the implementer**. Medium and above never defer (ADR-0037).
-- Implementer will scan adjacent deferred issues and bundle up to **2 per feature PR** into a "While here" section. Expect feature PRs to occasionally touch additional small files - this is intentional.
-- Issues labeled `source:sentry` (auto-applied by Sentry's GitHub integration when its alert rules create issues) or `severity:critical` will trigger the implementer immediately, even without `ready-for-implementer`. Sentry-reported bugs no longer need manual triage to start being fixed.
-
-**Consumer-side workflow change required:**
-
-Each consuming project's `.github/workflows/claude-implementer.yml` needs its trigger updated to fire on the additional labels. Look for the `on: issues:` block and adjust:
-
-```yaml
-on:
-  issues:
-    types: [labeled]
-# Existing pattern triggers on `ready-for-implementer` label.
-# Add Sentry + critical-severity labels as alternative triggers.
-```
-
-The implementer's prompt already understands these labels (per the updated `implementer.md`); only the workflow trigger needs to be widened. A follow-up commit on each consuming project will handle this; the implementer will be Sentry-aware after that ships.
-
-**Issue label setup required (per project):**
-
-Each consuming project should have these labels available (creates idempotently — no-op if already present):
-
-```sh
-gh label create severity:critical --description "Critical-severity finding; triggers immediate implementer pickup" --color "b60205" --force
-gh label create severity:high --description "High-severity finding" --color "d93f0b" --force
-gh label create severity:medium --description "Medium-severity finding" --color "fbca04" --force
-gh label create severity:low --description "Low-severity finding; deferred (nit tier is the deferred tier, ADR-0037)" --color "0e8a16" --force
-gh label create severity:nit --description "Nit-severity finding; deferred (nit tier is the deferred tier, ADR-0037)" --color "0e8a16" --force
-```
-
-**Note:** the `source:sentry` label is applied by Sentry's own GitHub integration (configured in Sentry's alert rules) — no separate platform-side label create or auto-labeler workflow is needed. If a consuming project's Sentry integration isn't applying `source:sentry` automatically, configure it in Sentry's UI: Settings → Integrations → GitHub → alert rule → "Add labels to created issue: `source:sentry`".
-
-**Expected backlog growth.** With low/nit findings now being filed instead of inlined into PR comments, the open issue count will rise. This is expected. The quarterly sweep is the escape valve; the 180-day re-triage limit is the hard floor.
-
-**First seen.** Platform workspace, post-ADR-0016 ship (2026-05-16).
+Agents no longer file issues for review findings, and nothing picks up issues by itself ([ADR-0055](../adr/0055-fewer-agents-scripts-decide.md)). A new project needs no severity labels and no `claude-implementer.yml`.
 
 ---
 

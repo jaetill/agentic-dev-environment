@@ -1,6 +1,6 @@
 # ADR-0017: Async orchestration — scheduling, concurrency, and work routing for the autonomous team
 
-- **Status:** Accepted — sub-decisions 3 (routing) & 4 (feature handling) amended by [ADR-0023](0023-origin-based-autonomy-boundary.md)
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted — sub-decisions 3 (routing) & 4 (feature handling) amended by [ADR-0023](0023-origin-based-autonomy-boundary.md)
 - **Date:** 2026-05-20
 - **Deciders:** Jason Tilley (with AI architectural review)
 - **Tags:** ai-workflows, ci-cd, orchestration, concurrency

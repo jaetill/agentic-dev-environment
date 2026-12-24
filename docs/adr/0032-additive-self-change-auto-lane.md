@@ -1,6 +1,6 @@
 # ADR-0032: Additive self-change auto-lane — agent output-contract tightenings auto-merge under a deterministic gate
 
-- **Status:** Accepted — ratified by Jason 2026-05-31. This ADR *amends the self-change firewall* ([ADR-0019](0019-team-self-modification.md) / [ADR-0023](0023-origin-based-autonomy-boundary.md)), which is human-ratified by design.
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted — ratified by Jason 2026-05-31. This ADR *amends the self-change firewall* ([ADR-0019](0019-team-self-modification.md) / [ADR-0023](0023-origin-based-autonomy-boundary.md)), which is human-ratified by design.
 - **Date:** 2026-05-31
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, governance, autonomy, self-modification

@@ -1,6 +1,6 @@
 # ADR-0047: The merge-time firewall gates on capability delta, not change structure
 
-- **Status:** Accepted — ratified by Jason 2026-06-16 (directed: "I want that ADR amendments made. consider them ratified. push them."). This ADR *amends the self-change firewall* ([ADR-0019](0019-team-self-modification.md) / [ADR-0023](0023-origin-based-autonomy-boundary.md)), which is human-ratified by design; the ratifying human directed it.
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted — ratified by Jason 2026-06-16 (directed: "I want that ADR amendments made. consider them ratified. push them."). This ADR *amends the self-change firewall* ([ADR-0019](0019-team-self-modification.md) / [ADR-0023](0023-origin-based-autonomy-boundary.md)), which is human-ratified by design; the ratifying human directed it.
 - **Date:** 2026-06-16
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, governance, autonomy, self-modification

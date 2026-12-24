@@ -1,6 +1,6 @@
 # ADR-0050: Dispatch implementers via the filename-based REST endpoint, not `gh workflow run`
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted
 - **Date:** 2026-06-21
 - **Implementation:** Pending behind ratify-merge of this PR (fixes #432, #410; clears the live CI-health signal #484)
 - **Deciders:** Jason

@@ -128,7 +128,7 @@ echo "Agent definitions..."
 expected_agents=(
   architect code-reviewer security-reviewer test-writer
   functional-tester e2e-tester doc-keeper release-captain
-  dep-watcher incident-responder drift-detector triage-bot
+  incident-responder drift-detector triage-bot
 )
 for agent in "${expected_agents[@]}"; do
   agent_file="$PLATFORM_DIR/plugins/ai-team/agents/${agent}.md"

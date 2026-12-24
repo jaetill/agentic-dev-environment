@@ -1,6 +1,6 @@
 # ADR-0021: Autonomous merge of implementer fix PRs
 
-- **Status:** Accepted — ratified by human merge of PR #51, 2026-05-23; auto-merge gate re-keyed from work type to work origin by [ADR-0023](0023-origin-based-autonomy-boundary.md)
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted — ratified by human merge of PR #51, 2026-05-23; auto-merge gate re-keyed from work type to work origin by [ADR-0023](0023-origin-based-autonomy-boundary.md)
 - **Date:** 2026-05-23
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, governance, ci-cd, orchestration, autonomy

@@ -1,6 +1,6 @@
 # ADR-0037: Deferral is a function of severity — retire the `deferred-until-adjacent` label
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted
 - **Date:** 2026-06-02
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, governance, agents, signal-to-noise

@@ -1,6 +1,6 @@
 # ADR-0031: The promoter disambiguates-or-closes vague agent findings and feeds quality failures back to the source agent
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted
 - **Date:** 2026-05-31
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, orchestration, signal-to-noise, autonomy

@@ -1,6 +1,6 @@
 # ADR-0045: dep-watch digest architecture — rolling report file and writer/publisher security split
 
-- **Status:** Accepted — digest medium decided 2026-06-03; writer/publisher split activated 2026-06-05 alongside the dep-watch workflow rewrite
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted — digest medium decided 2026-06-03; writer/publisher split activated 2026-06-05 alongside the dep-watch workflow rewrite
 - **Date:** 2026-06-05
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, dependencies, security, signal-to-noise

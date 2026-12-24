@@ -1,6 +1,6 @@
 # ADR-0035: Auto-merge safe-additive IaC behind a deterministic plan guard
 
-- **Status:** Accepted
+- **Status:** Accepted — amended by [ADR-0055](0055-fewer-agents-scripts-decide.md): nothing auto-merges infrastructure PRs any more; the additive-change check still runs
 - **Date:** 2026-05-31
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, autonomy, ci-cd, aws, iac, security

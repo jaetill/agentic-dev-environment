@@ -1,6 +1,6 @@
 # ADR-0029: The promoter owns nit-adjacency selection; the implementer validates and executes
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted
 - **Date:** 2026-05-31
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, orchestration, signal-to-noise

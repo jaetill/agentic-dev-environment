@@ -1,6 +1,6 @@
 # ADR-0020: Fleet orchestration — running the autonomous loop across the portfolio
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted
 - **Date:** 2026-05-22
 - **Deciders:** Jason Tilley (with AI architectural review)
 - **Tags:** ai-workflows, ci-cd, orchestration, distribution

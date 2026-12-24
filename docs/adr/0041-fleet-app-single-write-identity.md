@@ -1,6 +1,6 @@
 # ADR-0041: The fleet App is the loop's single write identity — retire `app/claude` pushes
 
-- **Status:** Implemented
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Implemented
 - **Date:** 2026-06-04
 - **Implementation:** Implemented 2026-06-10 via #351, #356 (step 3 of the rollout plan: implementer wires fleet-App token into claude-code-action; auto-merger filter repoints; ratification was #200, 2026-06-04 (48bbd21))
 - **Deciders:** Jason Tilley

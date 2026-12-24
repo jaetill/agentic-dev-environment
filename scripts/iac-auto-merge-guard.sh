@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# iac-auto-merge-guard.sh — deterministic classifier for the ADR-0035 safe-additive
-# IaC auto-merge lane. Decides whether a machine-origin `scope:iac` implementer PR
-# may AUTO-merge (and thus auto-apply on dev via the push:[main] deploy cascade),
-# or must be HELD for a human. Run as the `iac-additive-guard` PR check; the central
-# auto-merge gate (triage-scan.yml) requires this check green for scope:iac PRs.
+# iac-auto-merge-guard.sh — deterministic check that an infrastructure PR only adds
+# (ADR-0035). Run as the `iac-additive-guard` PR check. Nothing auto-merges on it
+# since ADR-0055; it tells whoever merges whether to look closer.
 #
 # It classifies the `tofu show -json <plan>` OUTPUT — machine-emitted, not the
 # agent's prose. The agent cannot fake a plan JSON without actually planning, and
@@ -18,7 +16,7 @@
 #   1. No destroys/replaces — every action is a subset of {create,update,no-op,read}.
 #      Any `delete` (standalone or as part of a replace) -> HOLD.
 #   2. Within cap — at most 5 *substantive* resource changes (no-op/read excluded),
-#      matching the iac-implementer's own scope cap.
+#      so a person can still read the whole plan.
 #   3. No exposure — no planned resource opens a public/blast-radius hole:
 #      SG ingress 0.0.0.0/0 or ::/0, S3 public ACL / disabled public-access-block,
 #      IAM Allow Action:* on Resource:*, or a plaintext secret-ish value.

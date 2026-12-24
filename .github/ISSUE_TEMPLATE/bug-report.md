@@ -21,6 +21,4 @@ labels: type:defect
 
 ## Context
 
-<!-- Environment, recent changes, anything relevant. A confirmed bug builds
-     directly — owner-filed bugs on open, others once a maintainer applies
-     `ready-for-implementer`. -->
+<!-- Environment, recent changes, anything relevant. -->

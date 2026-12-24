@@ -4,7 +4,7 @@ The Agentic Dev Environment platform packaged as a Claude Code plugin per ADR-00
 
 ## What ships
 
-- **14 subagents** in `agents/` — architect, code-reviewer, dep-watcher, doc-keeper, drift-detector, e2e-tester, functional-tester, iac-implementer, implementer, incident-responder, release-captain, security-reviewer, test-writer, triage-bot
+- **11 subagents** in `agents/` — architect, code-reviewer, doc-keeper, drift-detector, e2e-tester, functional-tester, incident-responder, release-captain, security-reviewer, test-writer, triage-bot
 - **10 slash commands** in `commands/` — adr, brainstorm, digest, postmortem, release-notes, review, scaffold-project, security-review, test, triage. Plugin-namespaced as `/ai-team:<command>`.
 - **10 lifecycle hooks** in `hooks/` configured via `hooks/hooks.json` — PreToolUse + PostToolUse + UserPromptSubmit + SessionStart + Stop. See `hooks/README.md`.
 - **11 standards skills** in `skills/standards-*/` — source-control, ci-cd, testing, quality-gates, documentation, observability, secrets, iac, release-management, ai-workflows, user-feedback. Each wraps the corresponding `docs/standards/` doc.

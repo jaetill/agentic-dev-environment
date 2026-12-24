@@ -1,6 +1,6 @@
 # ADR-0036: Human intake model — formulation → approved, GitHub as the backlog
 
-- **Status:** Accepted
+- **Status:** Accepted — amended by [ADR-0055](0055-fewer-agents-scripts-decide.md): nothing picks up `approved` issues any more; GitHub Issues stays the backlog
 - **Date:** 2026-06-01
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, orchestration, governance, intake, product

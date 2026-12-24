@@ -1,6 +1,6 @@
 # ADR-0048: Reusable-workflow supply-chain posture — harden upstream + scope secrets; first-party reusables ride @main, pin only third-party
 
-- **Status:** Accepted — ratified by Jason 2026-06-17 (directed: "write the ADR, accept it, push it, merge it, update the codebase to reflect the change").
+- **Status:** Accepted — ratified by Jason 2026-06-17 (directed: "write the ADR, accept it, push it, merge it, update the codebase to reflect the change"). — amended by [ADR-0055](0055-fewer-agents-scripts-decide.md): the implementer reusable it names is gone; the `@main` and secret rules stay
 - **Date:** 2026-06-17
 - **Deciders:** Jason Tilley
 - **Tags:** ci-cd, security, supply-chain, ai-workflows

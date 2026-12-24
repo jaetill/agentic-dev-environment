@@ -1,6 +1,6 @@
 # ADR-0023: Origin-based autonomy boundary — gate human-submitted work, autonomously ship machine-detected work
 
-- **Status:** Accepted — approved by Jason 2026-05-25
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted — approved by Jason 2026-05-25
 - **Date:** 2026-05-25
 - **Deciders:** Jason Tilley (with AI architectural synthesis)
 - **Tags:** ai-workflows, orchestration, governance, autonomy
