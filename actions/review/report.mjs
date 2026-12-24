@@ -2,7 +2,7 @@
 // The reviewer can't post or decide the check itself (ADR-0055).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute, normalize } from 'node:path';
+import { isAbsolute, normalize, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const MARKER = '<!-- platform-review -->';
@@ -31,7 +31,7 @@ export function render({ summary }, { confirmed, unconfirmed }) {
   const parts = [MARKER, '## Code Review', summary];
   if (blocking.length) parts.push('### Fix before merging', ...blocking.map(entry));
   if (rest.length) parts.push('### Worth knowing', ...rest.map(entry));
-  if (!confirmed.length) parts.push('No problems found.');
+  if (!confirmed.length && !unconfirmed.length) parts.push('No problems found.');
   if (unconfirmed.length) {
     parts.push(
       `_Left out of the result because the quoted code isn't in the file: ${unconfirmed.map((f) => f.title).join('; ')}._`,
@@ -40,8 +40,13 @@ export function render({ summary }, { confirmed, unconfirmed }) {
   return parts.join('\n\n');
 }
 
+/** The reviewer sometimes gives a full path; it runs in the same workspace as this script. */
+export function repoPath(file, root = process.env.GITHUB_WORKSPACE ?? process.cwd()) {
+  return isAbsolute(file) ? relative(root, file) : normalize(file);
+}
+
 export function readRepoFile(file) {
-  const path = normalize(String(file));
+  const path = normalize(file);
   if (isAbsolute(path) || path.startsWith('..') || !existsSync(path)) return null;
   return readFileSync(path, 'utf8');
 }
@@ -65,6 +70,7 @@ function post(body) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = JSON.parse(process.env.RESULT);
+  for (const f of result.findings) f.file = repoPath(f.file);
   const checked = checkQuotes(result.findings, readRepoFile);
   post(render(result, checked));
   const blocking = checked.confirmed.filter(isBlocking);

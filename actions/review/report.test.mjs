@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkQuotes, isBlocking, readRepoFile, render } from './report.mjs';
+import { checkQuotes, isBlocking, readRepoFile, render, repoPath } from './report.mjs';
 
 const finding = (over = {}) => ({
   title: 'Loses updates',
@@ -34,6 +34,12 @@ test('only a blocking problem from this change blocks', () => {
   assert.equal(isBlocking(finding({ introduced: false })), false);
 });
 
+test('accepts a full path into the repository, and no other', () => {
+  assert.equal(repoPath('/work/app/lambda/save.js', '/work/app'), 'lambda/save.js');
+  assert.equal(repoPath('./lambda/save.js', '/work/app'), 'lambda/save.js');
+  assert.equal(readRepoFile(repoPath('/etc/hostname', '/work/app')), null);
+});
+
 test('never reads outside the repository', () => {
   assert.equal(readRepoFile('/etc/hostname'), null);
   assert.equal(readRepoFile('../../etc/hostname'), null);
@@ -41,4 +47,8 @@ test('never reads outside the repository', () => {
 
 test('says so when there is nothing to report', () => {
   assert.match(render({ summary: 'Fine.' }, { confirmed: [], unconfirmed: [] }), /No problems found/);
+  assert.doesNotMatch(
+    render({ summary: 'Hm.' }, { confirmed: [], unconfirmed: [finding()] }),
+    /No problems found/,
+  );
 });

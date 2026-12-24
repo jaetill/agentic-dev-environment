@@ -81,8 +81,12 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - name: Stop if the review didn't finish
-        if: needs.code-review.result != 'success'
+      # GitHub drops a job output that contains a secret and still calls the job
+      # a success, so an empty result only counts as fine for Dependabot.
+      - name: Stop if there is no review
+        if: >-
+          needs.code-review.result != 'success' ||
+          (needs.code-review.outputs.result == '' && github.event.pull_request.user.login != 'dependabot[bot]')
         run: |
           echo "::error::This change was not reviewed, so it can't pass. See the code-review job, then re-run it."
           exit 1
