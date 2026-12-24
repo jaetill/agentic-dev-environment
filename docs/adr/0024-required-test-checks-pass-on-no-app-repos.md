@@ -85,6 +85,7 @@ Option B was rejected because it diverges the platform repo's required-context l
 
 - `detect-node` now also reports `e2e`, true when the root has a `playwright.config.*`. `e2e-test` runs on that, and other repos pass by contract as above.
 - A last step fails the job when Playwright exits non-zero, which is what keeps the gate honest for repos that do have a suite.
+- `functional-test` had the same gap: the agent ran `npm test` and commented, and the job passed either way. The job now runs `npm test` itself, the agent reads the output, and a last step fails the job when the tests fail.
 
 ## Links
 
