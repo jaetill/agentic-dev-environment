@@ -1,6 +1,6 @@
 # ADR-0025: Owner-guard the platform repo's opened auto-pickup
 
-- **Status:** Proposed
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Proposed
 - **Date:** 2026-05-30
 - **Deciders:** Jason Tilley
 - **Tags:** security, ai-workflows, governance, ci-cd

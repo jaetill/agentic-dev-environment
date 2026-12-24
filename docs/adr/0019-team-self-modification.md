@@ -1,6 +1,6 @@
 # ADR-0019: Team self-modification — the platform repo as the team's self, and the project→platform feedback loop
 
-- **Status:** Accepted — feedback credential widened and re-typed by [ADR-0020](0020-fleet-orchestration.md); sub-decision 5 (blanket human-merge) narrowed to compositional self-changes by [ADR-0023](0023-origin-based-autonomy-boundary.md)
+- **Status:** Accepted — feedback credential widened and re-typed by [ADR-0020](0020-fleet-orchestration.md); sub-decision 5 (blanket human-merge) narrowed to compositional self-changes by [ADR-0023](0023-origin-based-autonomy-boundary.md) — amended by [ADR-0055](0055-fewer-agents-scripts-decide.md): the way flaws were reported to and picked up by the loop is gone; the rule that a human ratifies changes to the team itself stays
 - **Date:** 2026-05-21
 - **Deciders:** Jason Tilley (with AI architectural review)
 - **Tags:** ai-workflows, orchestration, governance, security

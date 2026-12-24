@@ -1,6 +1,6 @@
 # ADR-0030: All implementer dispatch routes through the promoter (no direct bypass)
 
-- **Status:** Accepted — design ratified 2026-05-31. **Phases 1–2 shipped + live-validated 2026-05-31:** platform `event-dispatch` (Phase 1) and the central `urgent-poll.yml` (Phase 2) are live; all 7 app repos are trimmed to a local human-only `ready-for-implementer` trigger. Machine-detected urgent work (`severity:critical`/`source:sentry`/`source:cloudwatch`) now routes through the throttled central poll; human-approved work stays local and immediate. Phase 3 (LLM cycle-fill, `scope:iac` path) is optional/deferred. This ADR is the governing decision for dispatch routing.
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted — design ratified 2026-05-31. **Phases 1–2 shipped + live-validated 2026-05-31:** platform `event-dispatch` (Phase 1) and the central `urgent-poll.yml` (Phase 2) are live; all 7 app repos are trimmed to a local human-only `ready-for-implementer` trigger. Machine-detected urgent work (`severity:critical`/`source:sentry`/`source:cloudwatch`) now routes through the throttled central poll; human-approved work stays local and immediate. Phase 3 (LLM cycle-fill, `scope:iac` path) is optional/deferred. This ADR is the governing decision for dispatch routing.
 - **Date:** 2026-05-31
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, orchestration, autonomy, governance

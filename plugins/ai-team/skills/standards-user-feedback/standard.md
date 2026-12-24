@@ -138,13 +138,13 @@ Per ADR-0006 (Secrets) PII discipline:
 
 ## 6. `triage-bot` integration
 
-The `triage-bot` agent (per ADR-0011) gains user-feedback as a third input source alongside log scanning and Sentry errors. Updated input sources:
+The `triage-bot` agent (per ADR-0011) gains user-feedback as a third input source alongside log scanning and Sentry errors. It runs when someone uses `/triage`; nothing schedules it since [ADR-0055](../adr/0055-fewer-agents-scripts-decide.md). Input sources:
 
 | Source | What `triage-bot` reads | Cadence |
 |---|---|---|
-| CloudWatch Logs Insights | ERROR-level lines + 5xx patterns | Daily |
-| Sentry issues | New + active issues since last scan | Daily |
-| **GitHub Issues with `feedback:*` labels** (NEW) | New + unresolved feedback | Daily |
+| CloudWatch Logs Insights | ERROR-level lines + 5xx patterns | On `/triage` |
+| Sentry issues | New + active issues since last scan | On `/triage` |
+| **GitHub Issues with `feedback:*` labels** (NEW) | New + unresolved feedback | On `/triage` |
 
 Behavior on user feedback:
 

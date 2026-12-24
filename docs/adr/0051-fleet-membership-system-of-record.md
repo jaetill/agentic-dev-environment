@@ -1,6 +1,6 @@
 # ADR-0051: Fleet membership system of record is a committed manifest; the `fleet` topic is derived
 
-- **Status:** Accepted — ratified by Jason 2026-06-22 (chat decision); implemented by this PR
+- **Status:** Accepted — ratified by Jason 2026-06-22 (chat decision); implemented by this PR — amended by [ADR-0055](0055-fewer-agents-scripts-decide.md): membership now only decides which repos `ci-health` checks
 - **Date:** 2026-06-22
 - **Implementation:** Implemented 2026-06-22 via this PR (#563) — adds the system-of-record manifest `fleet/repos.txt`; repoints the single resolver `scripts/fleet-repos.sh` to read it; adds the manual, on-demand derived-topic reconciler `scripts/fleet-topic-sync.sh` (run by an admin principal — NOT automated, see below); updates roster-comment references in `ci-health.yml`, `urgent-poll.yml`, `scripts/fleet-inflight.sh`.
 - **Deciders:** Jason

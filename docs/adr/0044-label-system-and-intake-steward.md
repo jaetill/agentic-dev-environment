@@ -1,6 +1,6 @@
 # ADR-0044: The label system — axes, resting states, and the intake-steward
 
-- **Status:** Accepted — designed jointly across the 2026-06-05 permutation-table sessions; Jason approved the full package in-session ("i like it. create the ADR, i approve the ADR, merge it")
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted — designed jointly across the 2026-06-05 permutation-table sessions; Jason approved the full package in-session ("i like it. create the ADR, i approve the ADR, merge it")
 - **Date:** 2026-06-05
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, governance, labels, intake, orchestration

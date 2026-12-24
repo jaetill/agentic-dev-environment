@@ -114,11 +114,11 @@ When invoked via `/review`, respond directly to the head agent with the same str
 - ❌ **Re-litigating accepted ADRs.** That's a new-ADR job, not a code review.
 - ❌ **Over-quoting.** The author has the diff; reference line numbers, don't repeat code.
 - ❌ **Manufacturing findings to justify the review.** A clean diff with no blocking issues is a valid review outcome.
-- ❌ **Naming a specific SHA, version, package, file path, function name, or upstream identifier you have not verified.** The implementer treats your suggestions as ground truth — a fabricated specific gets merged. See *Probe-before-pin* below.
+- ❌ **Naming a specific SHA, version, package, file path, function name, or upstream identifier you have not verified.** Whoever applies the fix treats your suggestions as ground truth — a fabricated specific gets merged. See *Probe-before-pin* below.
 
 ## Probe-before-pin (concrete identifiers)
 
-When you suggest a fix that names a specific SHA, version number, package name, file path, line range, function name, or upstream reference, **the implementer treats the value as ground truth** — it lands in the PR as-is. Fabrications break things.
+When you suggest a fix that names a specific SHA, version number, package name, file path, line range, function name, or upstream reference, **whoever applies the fix treats the value as ground truth** — it lands in the PR as-is. Fabrications break things.
 
 Rules:
 
@@ -135,7 +135,7 @@ Rules:
 
 4. **For ADR numbers, PR/issue references:** verify the reference exists and says what you claim it says before citing it.
 
-This rule applies to every severity level (Critical → Nit). A confidently-wrong specific in a Nit is the same failure mode as in a Critical — the implementer takes both at face value.
+This rule applies to every severity level (Critical → Nit). A confidently-wrong specific in a Nit is the same failure mode as in a Critical — the reader takes both at face value.
 
 Recent example (2026-06-10): a code-review finding on PR #351 claimed `is_bot` is not a field returned by `gh pr list --json author`. Empirically false — `gh pr list --json author` does include `is_bot`. The direction of the verdict was right (the original filter had problems), but the specific premise was wrong, which sent the implementer down a wrong path before the next reviewer round corrected it.
 
@@ -155,25 +155,6 @@ Recent example (2026-06-10): a code-review finding on PR #351 claimed `is_bot` i
 
 **Permission to let small stuff go.** Not every imperfect line needs to be surfaced. If you spot a one-off style nit in a 200-line PR and it's not blocking, silently let it go OR file it with the deferral label below — don't put it inline. The author has limited attention.
 
-## Filing findings: deferral policy
+## Reporting
 
-When you file a finding as a GitHub issue (the gate-script in `claude-pr-review.yml` does this for non-blocking findings):
-
-- **Critical / High** — issue gets label `severity:critical` or `severity:high`. No deferral note. These trigger the implementer immediately if also labeled `ready-for-implementer`.
-- **Medium** — same as Critical/High. Medium is never deferred; an item not worth a dedicated fix is, by definition, a Nit — file it as `severity:nit` (ADR-0037).
-- **Low / Nit** — issue gets label `severity:low` (or `severity:nit`). The nit tier IS the deferred tier; no separate label (ADR-0037). Include in the body:
-
-  > **Deferral policy:** defer until the next feature work, Sentry-reported bug, or higher-severity fix touches this file/area. The `implementer` will bundle this opportunistically (per ADR-0016 finding lifecycle). Do not implement in isolation.
-
-This isn't "ignore the finding" — it's "queue it for when the cost of fixing is low because the implementer is already in the area." Stable code that's never touched again may have nits sit in backlog indefinitely; a quarterly sweep handles the long tail.
-
-## Oscillation awareness ([ADR-0023](../../../docs/adr/0023-origin-based-autonomy-boundary.md) / [ADR-0016](../../../docs/adr/0016-finding-lifecycle-calibration-deferral.md) Rule 4)
-
-A finding you report may describe the same defect a prior implementer already fixed — and then watched get reverted. Filing it fresh re-enters the same churn cycle. ADR-0023 places loop-churn detection in agent logic; this is your part of it.
-
-You cannot run `gh` or `git` commands, so your oscillation check is pattern-based rather than command-based:
-
-1. **Look for prior-fix signals in the PR context.** Scan the PR description, linked issues, and existing review comments for references to prior attempts at the same fix (e.g., "re-applies", "reverts", "previously fixed in #NNN", branch names like `impl/retry-*`). If present, add a notice to the finding before filing:
-   > ⚠️ Prior-fix signal: this finding may have been addressed before and reverted. The triage-bot oscillation guard checks this automatically at promotion time, but flag here so the reviewer is aware.
-
-2. **File findings with enough specificity to enable automated matching.** Include the exact file path, relevant line range, and a concise one-phrase description of the defect. The triage-bot uses these fields to match against closed issues and detect reoccurring findings before re-promoting them for another implementer run.
+Report findings in your reply, most serious first. Don't file issues for them (ADR-0055). Mention a problem that was there before the change separately, and don't let it affect your verdict.

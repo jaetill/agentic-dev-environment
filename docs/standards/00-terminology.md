@@ -12,10 +12,8 @@ Canonical reference for fleet-specific identifiers, names, and secrets. When a t
 
 | Term | Kind | Value / Pattern | Notes | ADR |
 |---|---|---|---|---|
-| Fleet App slug | GitHub App name | `jaetill-ai-triage-team` | Owner-controlled first-party App that drives dispatch, merge, and the implementer's write path. | [ADR-0041](../adr/0041-fleet-app-single-write-identity.md) |
-| Implementer bot identity | GitHub actor | `jaetill-ai-triage-team[bot]` | GitHub actor that opens implementer PRs and pushes code. Used in author-keyed filters (auto-merge, cockpit panels). | [ADR-0041](../adr/0041-fleet-app-single-write-identity.md) |
-| Implementer author filter | `gh` / GraphQL filter | anchored: `^(app/)?jaetill-ai-triage-team(\[bot\])?$` | Matches BOTH `gh` serializations (`app/jaetill-ai-triage-team` from older CLI, `jaetill-ai-triage-team[bot]` from newer) while REJECTING App-slug-substring spoofs like `jaetill-ai-triage-team-staging` (#355). The auto-merger and Mode B fix-iteration both use this anchored `test(...)` form — a bare substring `test("jaetill-ai-triage-team")` is the deprecated, spoofable predecessor; do not reintroduce it. | [ADR-0041](../adr/0041-fleet-app-single-write-identity.md) |
-| Implementer auth secrets | GitHub Secrets | `FLEET_APP_ID` + `FLEET_APP_PRIVATE_KEY` | Mint per-run installation tokens for the fleet App. Primary auth path for implementer pushes and cross-repo dispatches. (`CLAUDE_CODE_OAUTH_TOKEN` remains the OAuth token for claude-code-action review runs.) | [ADR-0041](../adr/0041-fleet-app-single-write-identity.md) |
+| Fleet App slug | GitHub App name | `jaetill-ai-triage-team` | Owner-controlled first-party App. Opens release PRs and lets `ci-health` read the other repos. It also ran the autonomous loop until ADR-0055. | [ADR-0041](../adr/0041-fleet-app-single-write-identity.md) |
+| Fleet App secrets | GitHub Secrets | `FLEET_APP_ID` + `FLEET_APP_PRIVATE_KEY` | Mint per-run tokens for the App. | [ADR-0041](../adr/0041-fleet-app-single-write-identity.md) |
 
 ## Deprecated terms
 

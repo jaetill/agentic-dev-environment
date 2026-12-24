@@ -7,7 +7,7 @@ A personal engineering platform that imposes mature-team SDLC practices across s
 A **meta-environment** that sits above individual projects and provides:
 
 1. **Standards as code** — the decisions a mature team would have made (branching, CI/CD, testing, observability, secrets, IaC, releases) written down, version-controlled, and propagated to every project.
-2. **An AI team** — subagents (architect, code-reviewer, security-reviewer, testers, doc-keeper, release-captain, dep-watcher, scrummaster, incident-responder) that apply those standards on demand or on triggers.
+2. **An AI team** — subagents (architect, code-reviewer, security-reviewer, testers, doc-keeper, release-captain, scrummaster, incident-responder) that apply those standards on demand or on triggers.
 3. **Hooks** — lifecycle policies that make standards non-optional at the IDE / CLI layer.
 4. **Templates** — cookiecutter scaffolds per supported stack (Python, TypeScript/Node, AWS IaC) with all gates pre-wired.
 5. **Reusable workflows** — GitHub Actions that mirror the local hooks server-side.

@@ -3,7 +3,7 @@
 **Status:** 🟩 Decided (2026-05-08)
 **ADR:** [ADR-0011](../adr/0011-ai-workflows.md)
 
-This standard operationalizes the AI side of the platform that every prior standard has been assuming. It defines the head agent's modes, the 14 specialist subagents' system prompts and triggers, the hook policy, the slash command set, and the discipline around tokens, performance, and autonomy.
+This standard operationalizes the AI side of the platform that every prior standard has been assuming. It defines the head agent's modes, the 11 specialist subagents' system prompts and triggers, the hook policy, the slash command set, and the discipline around tokens, performance, and autonomy.
 
 ## Three guiding principles
 
@@ -19,7 +19,7 @@ These principles are baked into every agent's system prompt and into the hook co
 
 | Concern | Choice |
 |---|---|
-| Architecture | Head agent (orchestrator + decision partner, multiple modes) + 14 specialist subagents (headless workers) |
+| Architecture | Head agent (orchestrator + decision partner, multiple modes) + 11 specialist subagents (headless workers) |
 | Model selection | Tiered: Haiku for routine; Sonnet for reasoning; Opus only for `architect` on ADR-gated PRs |
 | Token budgets | ~$15/mo total at solo scale; per-agent caps; prompt caching of stable context |
 | Hook policy | Mixed strictness with concrete rules (see §3) |
@@ -36,7 +36,7 @@ The Claude session the human talks to. Holds memory, project state, conversation
 
 When a "scheduled scrummaster run" happens (e.g., daily digest), it's the head agent spawning with mode-specific instructions.
 
-### 14 specialist subagents
+### 11 specialist subagents
 
 Headless workers, narrow scope, restricted tools. Each has a focused system prompt. Always invoked by the head agent or by scheduled workflows.
 
@@ -50,12 +50,9 @@ Headless workers, narrow scope, restricted tools. Each has a focused system prom
 | `test-writer` | Unit test authoring on new/changed code | On demand |
 | `doc-keeper` | README, runbook, API doc upkeep, dashboards drift detection | On merge to main |
 | `release-captain` | Release notes, version bumps, tagging, publish, Sentry release | On Conventional-Commits-driven release PR |
-| `dep-watcher` | Dependabot/Renovate PR review | On dep PRs |
 | `incident-responder` | Reactive urgent triage — auto-rollback fails, prod down, paging | Real-time on alert |
 | `drift-detector` | IaC drift triage and proposed fixes (per ADR-0007) | Weekly scheduled |
-| `triage-bot` | Proactive scanner — gathers logs/errors, classifies, dedupes, files tickets with customer-advocate lens | Daily/weekly + webhook-driven |
-| `implementer` | Writes production code in response to defect issues, feature requests, and review feedback | On dispatched issue (`ready-for-implementer`) |
-| `iac-implementer` | Writes IaC (Terraform/OpenTofu) changes in response to drift-detector findings and IaC defects | On dispatched IaC issue (`scope:iac`) |
+| `triage-bot` | Gathers logs/errors, classifies, dedupes, files tickets with customer-advocate lens | On demand (`/triage`) |
 
 ## 2. Model selection per agent
 
@@ -71,18 +68,15 @@ The model is part of each agent's contract. Specified in the agent's frontmatter
 | `e2e-tester` | Haiku 4.5 | Escalate to Sonnet on novel test authoring |
 | `doc-keeper` | Haiku 4.5 | No |
 | `release-captain` | Haiku 4.5 | Escalate to Sonnet for narrative on majors/feature releases |
-| `dep-watcher` | Haiku 4.5 | Escalate to Sonnet for major version bumps or unfamiliar deps |
 | `incident-responder` | Sonnet 4.6 | No |
 | `drift-detector` | Haiku 4.5 | Escalate to Sonnet for fix-PR drafts |
 | `triage-bot` | Haiku 4.5 | Escalate to Sonnet for ticket framing |
-| `implementer` | Sonnet 4.6 | No |
-| `iac-implementer` | Sonnet 4.6 | No |
 
 The head agent uses the model the user is talking to it through (Sonnet 4.6 in interactive use; can be configured otherwise per session).
 
 ### Cheap-then-escalate pattern
 
-Several agents (release-captain, drift-detector, triage-bot, dep-watcher, *-tester) use a two-tier prompt structure:
+Several agents (release-captain, drift-detector, triage-bot, *-tester) use a two-tier prompt structure:
 
 1. **Tier 1 (Haiku):** classify, dedupe, route. If the work is routine, complete it.
 2. **Tier 2 (Sonnet):** invoked by Tier 1 when reasoning depth is needed (drafting prose, proposing a non-trivial change, evaluating a major version bump).
@@ -158,7 +152,6 @@ Each command is a markdown file under `plugins/ai-team/commands/` in the platfor
 | `functional-tester`, `e2e-tester` | ~10K | ~1K each | ~30/mo each | <$1 total |
 | `doc-keeper` | ~15K | ~2K | ~10/mo | <$1 |
 | `release-captain` | ~10K H / ~30K S | ~2K H / ~5K S | ~5 releases/mo | <$1 |
-| `dep-watcher` | ~10K | ~1K | ~10/mo | <$1 |
 | `incident-responder` | ~30K | ~3K | rare (target <2/mo) | <$1 |
 | `drift-detector` | ~15K | ~2K | weekly | <$1 |
 | `triage-bot` | ~10K | ~2K | daily | ~$1 |
@@ -275,93 +268,24 @@ This pattern eliminates a head-agent round trip for fully-automated work.
 | Tag created | release-captain (publish + Sentry release); deploy workflow | Sequential |
 | Auto-rollback triggered | incident-responder | Direct |
 | Auto-rollback fails | incident-responder pages human | Direct |
-| Daily | triage-bot scans logs | Direct |
+| Daily | None. `ci-health` checks scheduled jobs (a script) | GitHub Actions |
 | Weekly | drift-detector checks IaC | Direct |
 | Weekly | head agent in scrummaster mode generates digest | Scheduled head-agent session |
-| Dependabot opens PR | dep-watcher | Direct |
+| Dependabot opens PR | The same reviewer and tests as any PR, except that the reviewer is skipped without its token | GitHub Actions |
 | Hook fires (destructive bash detected, etc.) | Block + require human confirm | Hook-only, no agent |
 | Slash command invoked | (per §4 table) | Direct |
 
-## 9a. Finding lifecycle — calibration, deferral, Sentry-driven cleanup
+## 9a. Findings
 
-Per **[ADR-0016](../adr/0016-finding-lifecycle-calibration-deferral.md)**, three rules govern how findings flow from creation through resolution:
+Per [ADR-0055](../adr/0055-fewer-agents-scripts-decide.md), a review finding stays on the PR. Agents don't file issues for them, and nothing picks issues up by itself.
 
-### Severity calibration
+- Only a bug the PR introduces, with proof, blocks a merge.
+- Don't raise severity to justify a review. When in doubt, go lower.
+- `triage-bot` still files tickets for production errors and user feedback when someone runs `/triage`.
 
-Reviewer-style agents (`code-reviewer`, `security-reviewer`, `triage-bot`, `doc-keeper`) explicitly avoid manufacturing severity to justify their reviews. Calibration is built into each agent's prompt:
+## 9b. Scheduled jobs
 
-- **Critical / High** — Actual production breakage, exploitable security path, data loss. Predictions of CI failure must be verified against actual run output before being filed at this level.
-- **Medium** — Real bug or risk, bounded impact, clear fix.
-- **Low / Nit** — Code smell, style, theoretical edge case. Reasonable authors could disagree.
-- When in doubt, **downgrade**.
-
-### Deferral policy
-
-Low and nit findings get filed as GitHub issues at `severity:low`/`severity:nit`; the nit tier is the deferred tier, no separate label (ADR-0037). The deferred set is `label:severity:low,severity:nit -label:ready-for-implementer`. The implementer does NOT pick them up in isolation. Two distinct mechanisms drain them (per **[ADR-0020](../adr/0020-fleet-orchestration.md)**/[ADR-0029](../adr/0029-promoter-owns-nit-adjacency.md), amending ADR-0016's flat cap of 2): (1) a dispatched **fix PR** rides along directory-adjacent deferred nits the promoter pre-selected — the **adjacency bundle**, cap `min(floor(total / 2), 4)`, limited to nits in a file the fix actually touched; and (2) the promoter's spare-capacity **`mode=cleanup-sweep`** dispatch opens a *separate* cleanup PR draining a bounded batch of the remaining low/nit issues, cap `max(floor(total / 2), 8)`, chunked at 12 per PR, on repos that get no qualifying feature work. `total` is the repo's open low/nit count. (The Mode-A per-PR "sidecar" was retired by #119 — adjacency-bundle ride-along plus the separate cleanup-sweep replace it — so cold-code nits no longer wait on coincidental adjacency.)
-
-Medium findings are never deferred; an item not worth a dedicated fix is a Nit (`severity:nit`) (ADR-0037).
-
-### Sentry-bug auto-pickup
-
-Issues labeled `source:sentry` (auto-applied by Sentry's GitHub integration) or `severity:critical` trigger the **promoter** immediately — event-triggered, bypassing the cron window (per ADR-0030). The promoter auto-promotes the triggering issue unconditionally (no Tier-2 eligibility judgment) and dispatches the implementer via `ready-for-implementer`. Sentry-reported bugs are pre-validated production work; they don't need a triage gate. Fixing a Sentry bug also triggers the deferral-bundling scan in the same directory.
-
-### Backlog finalization
-
-- **Quarterly sweep:** `/ai-team:sweep-deferred` (slash command, future implementation) re-triages deferred issues older than 90 days.
-- **Hard age limit:** any deferred issue open >180 days gets re-triaged (close, upgrade severity, or sweep).
-- **Release visibility:** `release-captain` adds a "Cleaned up while here" section to release notes listing closed `severity:low`/`severity:nit` issues since the last release.
-
-### Consumer-side workflow update needed
-
-To make Sentry-bug auto-pickup actually fire, each consuming project's `claude-implementer.yml` must trigger on `source:sentry` and `severity:critical` labels in addition to `ready-for-implementer`. This is a one-line workflow-trigger change; tracked in the platform-port-quirks runbook. The `source:sentry` label itself is applied by Sentry's GitHub integration's alert-rule config — no separate auto-labeler workflow is needed.
-
-## 9b. Fleet orchestration
-
-Per **[ADR-0020](../adr/0020-fleet-orchestration.md)**, the autonomous loop runs as **one central loop reaching the whole portfolio**, not one loop per repo.
-
-### One loop, every repo
-
-`triage-scan.yml` is a single scheduled workflow on the platform repo. Its promoter pass scans and promotes agent-discovered work across every fleet repo. `severity:medium`, `severity:high`, and `triage:medium` are all promotable — ADR-0020 added `severity:high`, which previously had no automatic path. `severity:critical` and `source:sentry` still auto-pick-up at the implementer.
-
-### Dispatch, not cascade
-
-When the promoter promotes an issue it (1) applies `ready-for-implementer` as durable state and (2) explicitly dispatches that repo's `claude-implementer.yml` via `workflow_dispatch`. The dispatch is the trigger — a cross-repo label event does not reliably wake a workflow (GitHub's `GITHUB_TOKEN` cascade rule). A failed dispatch is visible in the scanner log; a silent label is not.
-
-### The fleet credential
-
-The loop's cross-repo credential is a GitHub App; the platform workflow mints a short-lived installation token per run. It holds `Issues` + `Actions` write for promotion and `Contents` + `Pull requests` write for autonomous merge (§9c) across the fleet. It writes platform→project only — the project→platform boundary (ADR-0019, Standard 12) is untouched.
-
-### Throughput
-
-The promoter respects a per-run dispatch cap (`FLEET_MAX_DISPATCH_PER_RUN`, default 6) so unblocking the backlog does not flood the implementers. Spare capacity is spent on `mode=cleanup-sweep` dispatches that drain deferred nits.
-
-### Detection across the fleet
-
-`ci-health.yml` watches every fleet repo's non-PR workflow runs and files one consolidated issue on the platform repo when failures hide. See Standard 12 for how a detected breakage in a platform-sourced workflow routes to a team fix.
-
-## 9c. Autonomous merge of routine fix PRs
-
-Per **[ADR-0021](../adr/0021-autonomous-merge.md)**, the fleet loop closes itself: the autonomous implementer's routine fix PRs are squash-merged by an `auto-merge` job in the `triage-scan` promoter — no human, no open session. This *applies* ADR-0003's approval model (AI shipping authority; the human gates only ADR-decisions) to the implementer path, the same way `release-captain` already auto-merges release PRs.
-
-### The gate
-
-The job merges an implementer fix PR when, and only when, **all** of the following hold. The gate is deterministic — decidable from labels and check state, with no agent judgement at merge time. Per [ADR-0021](../adr/0021-autonomous-merge.md) as amended by [ADR-0039](../adr/0039-merge-is-autonomous-human-gate-moves-to-prod.md), condition 1 is **implementer-authored with a linked issue present** — origin no longer gates the merge; the human checkpoint moves to test→prod promotion for user-facing features (#179; interim: all merges/releases are treated as test).
-
-1. **Implementer-authored and linked issue present.** The PR's author is the fleet App (`gh pr list --json author` returns `author.is_bot == true` with `author.login` matching `jaetill-ai-triage-team` — either `app/jaetill-ai-triage-team` or `jaetill-ai-triage-team[bot]` depending on the gh CLI version, per ADR-0041) and the PR body links an issue (`Closes/Fixes #n`) for traceability. Origin no longer gates the merge (ADR-0039) — a bug the maintainer filed and a Sentry-detected error merge the same way, including `approved` features (ADR-0036), provided every other condition holds.
-2. **Every check green.** The full AI review battery (§9, ADR-0003) passed; `code-review` and `security-review` are hard gates. A PR with *zero* checks does not qualify — the gate requires a non-empty green battery, not a vacuous pass.
-3. **No `requires-adr:*` label.** The five ADR-gated categories (ADR-0003) route to the human. Per ADR-0047 the categories apply to *genuine architectural decisions* — a new data store/entity/relationship, a new or changed public API contract, a new external dependency, a destructive migration — never to an additive, restrictive change that merely *enforces an already-decided model* (adding `owner_email` to scope a query; adding an auth guard to an existing route). Enforcing an existing model is implementation, not architecture.
-4. **The capability-delta firewall holds (ADR-0047).** Routine/mechanical fixes — additive guards, additive columns, SHA-pins, cosmetic/doc/agent-logic changes — are eligible like any project fix. A green PR holds for human ratification (`hold:compositional`) only when it *expands loop capability or weakens a control*: a changed gate/governance file (the auto-merger, dispatch, review gates, the guards, intake admission, deploy/branch protection, `CODEOWNERS`, the rail-enforcer agents, or `docs/adr`+`docs/standards`), guardrail vocabulary on an added/removed line, a net-new external action, or a destructive migration. This is decided by the **deterministic `additive-self-change-guard.sh`, authoritative over the advisory `compositional-self-change` label** (ADR-0047 generalizes the ADR-0032 lane and supersedes the ADR-0023 label-based hold).
-
-### Controls
-
-- **`AUTONOMOUS_MERGE`** — repo/org variable, default `on`. Set it `off` to pause autonomous merge fleet-wide with no code change.
-- **`AUTONOMOUS_MERGE_CAP`** — default `10`. Bounds merges per run, so a malfunctioning implementer cannot land an unbounded batch in a single window.
-
-### Why the merge runs centrally, as the fleet App
-
-The job lives in the central `triage-scan` promoter, not the per-repo `claude-pr-review` reusable, and merges with the fleet App token — not `GITHUB_TOKEN`. A `GITHUB_TOKEN` merge triggers nothing downstream (ADR-0018): release-please would never see it, so nothing would deploy. The fleet App's events cascade, and its installation credential lives only on the platform repo — so the merge must run centrally. This is why the fleet App also carries `Contents` + `Pull requests` write (see §9b).
-
-This is the operational form of *commander's intent*: a `defect`/`bug` fix inside the implementer's scope cap is routine and ships; anything that redefines scope arrives as a `feature-request` (→ human formulation + `approved`, ADR-0036) or trips `requires-adr` (→ human).
+`ci-health.yml` checks every repo in `fleet/repos.txt` once a day for scheduled jobs that keep failing or that GitHub turned off. It is a script. It keeps one issue in the platform repo and closes it when everything works again.
 
 ## 10. Setup checklist
 
@@ -371,7 +295,7 @@ When bootstrapping a new project, the `new-project.sh` script will:
 - [ ] Add the canonical `permissions.deny` block to `.claude/settings.json` (plugin manifests cannot ship permissions per the Claude Code spec)
 - [ ] Add `.claude/audit.log` and `.claude/sessions/` to `.gitignore`
 - [ ] Configure GitHub Actions workflows that invoke agents on triggers (per §9)
-- [ ] Install the fleet GitHub App on the repo so the central promoter, auto-merger, and ci-health watcher can reach it (`Issues` + `Actions` + `Contents` + `Pull requests` write; see [ADR-0020](../adr/0020-fleet-orchestration.md), [ADR-0021](../adr/0021-autonomous-merge.md))
+- [ ] Install the fleet GitHub App on the repo and list the repo in `fleet/repos.txt`, so `ci-health` can check its scheduled jobs
 - [ ] Generate project-specific `CLAUDE.md` (≤200 lines)
 - [ ] Verify the plugin loads on first session (`claude plugin list` shows `ai-team@agentic-dev-environment` enabled)
 
@@ -398,7 +322,6 @@ The platform's agents run in two distinct execution contexts. Each agent's front
 | `e2e-tester` | Either | Same as functional-tester |
 | `doc-keeper` | CI | None significant |
 | `release-captain` | CI | Cowork: can post release announcements to Slack/Notion via connectors. CI: GitHub Release page only. |
-| `dep-watcher` | CI | None significant |
 | `incident-responder` | CI **+ Cowork-enhanced for paging** | **Cowork: can reach the human via desktop notification + Slack DM + email via connectors** (the actual paging). CI: can only open issues + send via configured webhooks (PagerDuty, Slack-via-webhook). |
 | `drift-detector` | CI | Cowork: can cross-post drift summaries to Linear/Notion |
 | `triage-bot` | CI **+ Cowork-enhanced for cross-tracker dispatch** | **Cowork: can post high-impact tickets to Linear/Jira/Slack via connectors; can email user-feedback submitters via SES (if SES not wired in CI).** CI: GitHub Issues only. |
@@ -412,7 +335,7 @@ Some workflows want capabilities that span contexts. The platform pattern:
 
 Concrete examples:
 
-- **User feedback** (per Standard 11): the `/api/feedback` backend creates GitHub Issues with `feedback:user-submitted`. CI-context `triage-bot` daily-scans these and applies classification labels. **Next Cowork session**: head agent reviews high-impact items and forwards summaries to Slack/Linear/email.
+- **User feedback** (per Standard 11): the `/api/feedback` backend creates GitHub Issues with `feedback:user-submitted`. `/triage` classifies them and applies labels. **Next Cowork session**: head agent reviews high-impact items and forwards summaries to Slack/Linear/email.
 - **Drift detection**: CI-context `drift-detector` runs weekly and creates a GitHub Issue per drift. **Next Cowork session**: head agent reviews the digest and notifies on Slack if anything is structurally significant.
 - **Release announcement**: CI-context `release-captain` creates the GitHub Release. **Next Cowork session**: head agent in release-announcer mode posts to Slack/Notion with the narrative summary.
 
@@ -421,7 +344,6 @@ Concrete examples:
 | Schedule | Run via | Why |
 |---|---|---|
 | Daily/weekly **digest generation** (head agent in scrummaster mode) | **Cowork scheduled task** (preferred) — falls back to CI cron with reduced capability | Digest pulls from Slack/Linear/Notion via connectors; CI version can only pull from GitHub. |
-| Daily **`triage-bot` log scan** | **CI cron** | Log sources (CloudWatch, Sentry) work the same in both; CI is fine. |
 | Weekly **`drift-detector` IaC plan** | **CI cron** | AWS access + tofu binary; CI is the right place. |
 | **Sentry release entry** post-deploy | **CI** (in the release workflow) | Tied to the deploy event; runs in the deploy workflow. |
 | **Dep CVE scan** | **CI cron + Dependabot** | GitHub-native. |

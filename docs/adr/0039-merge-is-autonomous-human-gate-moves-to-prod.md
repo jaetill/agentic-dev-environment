@@ -1,6 +1,6 @@
 # ADR-0039: Code merge is autonomous regardless of origin; the human gate moves to test→prod promotion
 
-- **Status:** Accepted — ratified by Jason's directed merge of PR #180, 2026-06-04 (squash 6bf77e7); the gate change is live
+- **Status:** Accepted — ratified by Jason's directed merge of PR #180, 2026-06-04 (squash 6bf77e7); the gate change is live — amended by [ADR-0055](0055-fewer-agents-scripts-decide.md): the auto-merge job is gone; the human gate at production stays with ADR-0043
 - **Date:** 2026-06-03
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, orchestration, governance, autonomy

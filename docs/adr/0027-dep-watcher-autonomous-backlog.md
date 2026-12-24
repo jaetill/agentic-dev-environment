@@ -1,6 +1,6 @@
 # ADR-0027: dep-watcher routes all proposed work to the implementer backlog (no human gate)
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted
 - **Date:** 2026-05-31
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, autonomy, dependencies, governance

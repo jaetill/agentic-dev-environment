@@ -180,10 +180,8 @@ This PR resolves 3 drift items detected on 2026-05-08:
 
 When you file drift as an issue (Tier 1) or open a fix PR (Tier 2):
 
-- **Critical / High** — issue gets label `severity:critical` or `severity:high`. Implementer or architect pickup is expected immediately. No deferral.
+- **Critical / High** — issue gets label `severity:critical` or `severity:high`. Fix it now.
 - **Medium** — never deferred. Drift should be reconciled before it compounds; an item not worth a dedicated fix is, by definition, a Nit — file it as `severity:nit` (ADR-0037).
-- **Low / Nit** — issue gets label `severity:low` (or `severity:nit`). The nit tier IS the deferred tier; no separate label (ADR-0037). Include in the body:
-
-  > **Deferral policy:** defer until the next IaC PR touches this stack. The `iac-implementer` will bundle this opportunistically (per ADR-0016 finding lifecycle). Do not implement in isolation.
+- **Low / Nit** — issue gets label `severity:low` (or `severity:nit`). The nit tier IS the deferred tier; no separate label (ADR-0037). Fix it with the next change to that stack.
 
 Stable infrastructure that drifts cosmetically and is never touched: a quarterly drift sweep handles the long tail.

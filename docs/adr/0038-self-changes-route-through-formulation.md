@@ -1,6 +1,6 @@
 # ADR-0038: Compositional self-changes route through human formulation, not a bespoke architect-stop
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted
 - **Date:** 2026-06-03
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, governance, intake, self-modification

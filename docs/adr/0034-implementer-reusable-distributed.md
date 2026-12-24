@@ -1,6 +1,6 @@
 # ADR-0034: The implementer workflow is reusable-distributed, not copied per repo
 
-- **Status:** Accepted — ratified by Jason 2026-05-31; platform pattern live-validated the same day.
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted — ratified by Jason 2026-05-31; platform pattern live-validated the same day.
 - **Date:** 2026-05-31
 - **Deciders:** Jason Tilley
 - **Tags:** ci-cd, ai-workflows, orchestration

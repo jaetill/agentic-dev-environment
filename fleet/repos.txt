@@ -2,10 +2,8 @@
 #
 # A repo is a fleet member IF AND ONLY IF it is listed here. Admission to the
 # fleet is a deliberate, reviewed PR against this file — git history is the
-# admission log (who, when, approved by whom). Capability (FLEET_TOKEN scope,
-# implementer dispatch, auto-merge) DERIVES from membership in this list; it is
-# NEVER granted by a repo setting. A repo owner with write access to a non-fleet
-# repo cannot self-enroll — enrollment requires merging a change to this file.
+# admission log (who, when, approved by whom). ci-health checks the scheduled jobs of
+# the repos listed here (ADR-0055).
 #
 # The `fleet` GitHub topic is a DERIVED, non-authoritative projection of THIS
 # file (reconciled best-effort by scripts/fleet-topic-sync.sh + the

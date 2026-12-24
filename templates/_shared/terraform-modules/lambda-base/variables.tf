@@ -72,7 +72,7 @@ variable "additional_layers" {
 
 variable "insights_layer_version" {
   type        = number
-  description = "Lambda Insights extension layer version. Check current at https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Lambda-Insights-extension-versions.html — bumped via dep-watcher."
+  description = "Lambda Insights extension layer version. Check current at https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Lambda-Insights-extension-versions.html."
   default     = 53
 }
 

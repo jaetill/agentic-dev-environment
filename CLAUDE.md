@@ -14,7 +14,7 @@ File-type-specific guidance lives in [`.claude/rules/`](.claude/rules/) and load
 |---|---|---|
 | [`adr-authoring.md`](.claude/rules/adr-authoring.md) | `docs/adr/**`, `docs/standards/**` | Draft-from-template, enforced ADR sections, Implementation line, terminology glossary |
 | [`agent-authoring.md`](.claude/rules/agent-authoring.md) | `plugins/ai-team/agents/**` | Frontmatter-copy rule, probe-before-pin |
-| [`ci-workflows.md`](.claude/rules/ci-workflows.md) | `.github/workflows/**`, `scripts/**` | First-party `@main` pinning, loud-on-zero sweeps, the autonomous loop |
+| [`ci-workflows.md`](.claude/rules/ci-workflows.md) | `.github/workflows/**`, `scripts/**` | First-party `@main` pinning, loud-on-zero sweeps |
 | [`shared-components.md`](.claude/rules/shared-components.md) | `templates/_shared/**`, `infra/**`, `**/*.tf` | Platform-component & fleet-infra tables, template propagation |
 
 ## Working principles
@@ -67,9 +67,9 @@ When proposing a standard or technical choice:
 
 If sources conflict, escalate to the user rather than picking one silently.
 
-## The autonomous loop
+## Reviews and scheduled jobs
 
-This repo runs an **autonomous agent loop on GitHub Actions cron** — *not* Cowork scheduled tasks. If you are asked whether the "overnight" or "0900" run fired, check GitHub Actions run history (`gh run list`), never the Cowork scheduler. Mechanics, windows, and routing load with the workflow files — see [`.claude/rules/ci-workflows.md`](.claude/rules/ci-workflows.md) and [docs/runbooks/autonomous-loop.md](docs/runbooks/autonomous-loop.md).
+One reviewer reads each PR and scripts run the tests ([ADR-0055](docs/adr/0055-fewer-agents-scripts-decide.md)). Nothing picks up issues or merges by itself; the autonomous loop was removed in December 2026. `ci-health.yml` reports scheduled jobs that stopped, in every repo in `fleet/repos.txt`.
 
 ## What NOT to do
 

@@ -1,17 +1,15 @@
 name: iac-additive-guard (reusable)
 # ADR-0035: the deterministic safe-additive IaC guard, run as an independent PR
-# check. A caller in an app repo wires this on `pull_request` for scope:iac PRs;
-# the central auto-merge gate (triage-scan.yml) requires this check passing before
-# an IaC PR may auto-merge (and thus auto-apply on dev). Writer != approver: the
-# verdict is a script over machine-emitted `tofu show -json` output, never the
-# implementer agent's self-assessment.
+# check. A caller in an app repo wires this on `pull_request`. The verdict is a script
+# over `tofu show -json` output, not anyone's self-assessment. It is information for
+# whoever merges: nothing auto-merges infrastructure PRs (ADR-0055).
 on:
   workflow_call:
     inputs:
       tf-dir:
         type: string
         required: false
-        default: terraform/envs/prod  # the env the iac-implementer plans
+        default: terraform/envs/prod  # the env to plan
       platform-ref:
         type: string
         required: false

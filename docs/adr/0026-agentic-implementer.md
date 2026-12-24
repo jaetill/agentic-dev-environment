@@ -1,6 +1,6 @@
 # ADR-0026: Agentic implementer — autonomous code authoring with bounded scope
 
-- **Status:** Accepted — retroactively documented 2026-05-31. The implementer shipped under an informal "ADR-0013" reference that collided with [ADR-0013](0013-grafana-cloudwatch-pull.md) (Grafana/CloudWatch pull); [ADR-0016](0016-finding-lifecycle-calibration-deferral.md) flagged the collision and deferred renumbering. This ADR gives the decision a real number and consolidates the as-built design.
+- **Status:** Superseded by [ADR-0055](0055-fewer-agents-scripts-decide.md), which removed the autonomous loop. Before that: Accepted — retroactively documented 2026-05-31. The implementer shipped under an informal "ADR-0013" reference that collided with [ADR-0013](0013-grafana-cloudwatch-pull.md) (Grafana/CloudWatch pull); [ADR-0016](0016-finding-lifecycle-calibration-deferral.md) flagged the collision and deferred renumbering. This ADR gives the decision a real number and consolidates the as-built design.
 - **Date:** 2026-05-31 (documenting a decision in effect since the platform's autonomous-team build-out)
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, governance, autonomy, ci-cd

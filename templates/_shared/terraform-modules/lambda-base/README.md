@@ -134,7 +134,7 @@ module "lambda" {
 }
 ```
 
-The `dep-watcher` agent surfaces version updates as a routine PR.
+Check for version updates by hand.
 
 ## Notes
 

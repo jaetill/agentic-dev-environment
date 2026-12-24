@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
-- **Implementation:** Pending in three steps, listed under Implementation notes. Step 1 ships in the PR that adds this ADR.
+- **Implementation:** Step 1 via #618. Steps 2 and 3 on 2026-12-24, in one PR per app and the platform PR that removes the loop.
 - **Deciders:** Jason Tilley
 - **Tags:** ai-workflows, ci-cd, testing, review
 
@@ -43,7 +43,7 @@ The review agents did catch real bugs. On ai-teacher #701 the review found two t
 - Sub-decision 1 → **Scripts.** `functional-test` and `e2e-test` run the suites and report the exit code. No agent. They now run on Dependabot PRs too, which used to skip them.
 - Sub-decision 2 → **One reviewer**, on a current model, covering correctness and security. It must quote the code and show its proof. A script checks that each quote exists and sets aside findings whose quote doesn't.
 - Sub-decision 3 → **On the PR, only.** Agents never file issues.
-- Sub-decision 4 → **Remove it.** Git keeps it if we want it back.
+- Sub-decision 4 → **Remove it.** Git keeps it if we want it back. `ci-health` stays, rewritten as a script that watches scheduled jobs.
 - Sub-decision 5 → **Test it on our own past bugs** before each change of model or prompt.
 
 They belong together. One reviewer is only safe if it is measured, and a loop fed by review findings has no input once findings stay on the PR.
@@ -116,7 +116,7 @@ They belong together. One reviewer is only safe if it is measured, and a loop fe
 2. **Remove the loop:** the callers in each app repo first, then the platform workflows, scripts and agents that only serve it. The ADRs behind the loop get marked superseded in that PR.
 3. **A browser test in every app** that has none: meal-planner, jaetill-portal, splendor, draft and carto.
 
-Not decided here: who notices when a scheduled job stops. GitHub turns schedules off after 60 quiet days, and ai-teacher's nightly backup failed 61 times out of 61 without anyone noticing. `ci-health` was built to catch that and is paused, so step 2 must not remove it before something replaces it.
+Who notices when a scheduled job stops: `ci-health`. GitHub turns schedules off after 60 quiet days, and ai-teacher's nightly backup failed 61 times out of 61 without anyone noticing. The old version only saw failures from the last 25 hours and handed them to the loop. The new one also reports schedules that GitHub turned off, keeps one issue up to date, and closes it when everything works. That issue comes from a script and is the one exception to keeping findings on the PR.
 
 Later, once this has settled: drop `security-review` from branch protection in all eight repos, then delete the job.
 

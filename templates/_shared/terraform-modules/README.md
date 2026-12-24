@@ -17,7 +17,7 @@ Reusable OpenTofu/Terraform modules consumed by per-project IaC. Versioned via G
 
 Module versions are independent of the platform's overall version. Tag format: `modules/v<MAJOR>.<MINOR>.<PATCH>`. Breaking changes bump MAJOR; non-breaking enhancements bump MINOR; bug fixes bump PATCH.
 
-When a new tag is created, downstream projects don't auto-upgrade — they pin a version. The `dep-watcher` agent surfaces module updates in dependency PRs.
+When a new tag is created, downstream projects don't auto-upgrade — they pin a version.
 
 ## Consuming a module
 
