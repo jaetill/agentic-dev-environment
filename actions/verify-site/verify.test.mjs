@@ -19,13 +19,17 @@ async function site(files, run) {
 }
 
 // Stands in for a browser; the real one is exercised by the deploys themselves.
-const browser = ({ pageError, reached = true } = {}) => ({
+const browser = ({ pageError, reached = true, slowFailures = 0 } = {}) => ({
   newPage: async () => {
+    const stuck = slowFailures-- > 0;
     let onError;
     return {
       on: (_, fn) => (onError = fn),
       goto: async () => pageError && onError(new Error(pageError)),
-      waitForURL: async () => { if (!reached) throw new Error('timeout'); },
+      waitForURL: async () => {
+        if (stuck) await new Promise((resolve) => setTimeout(resolve, 100));
+        if (stuck || !reached) throw new Error('timeout');
+      },
       close: async () => {},
     };
   },
@@ -50,6 +54,11 @@ test('fails when a script is missing, also when the host answers with the home p
 test('fails when the app throws or never gets where it should', async () => {
   assert.match(await check(good, { browser: browser({ pageError: 'x is not defined' }) }), /x is not defined/);
   assert.match(await check(good, { browser: browser({ reached: false }) }), /never reached/);
+});
+
+test('tries again after a slow failure', async () => {
+  assert.equal(await check(good, { browser: browser({ slowFailures: 2 }) }), null);
+  assert.match(await check(good, { browser: browser({ slowFailures: 3 }) }), /never reached/);
 });
 
 test('refuses to run without something to look for', async () => {

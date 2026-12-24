@@ -66,8 +66,14 @@ export async function verify({ url, built, text, address, browser, timeout = 180
     const missing = await until(() => assetProblem(asset), { timeout: every * 6, every });
     if (missing) return missing;
   }
-  // Twice more on failure: a dropped connection should not undo a good deploy.
-  return until(() => appProblem(browser, url, { text, address }), { timeout: every * 3, every });
+  // Three tries, however long each takes: a dropped connection should not undo a good deploy.
+  let problem;
+  for (let tries = 0; tries < 3; tries++) {
+    if (tries) await sleep(every);
+    problem = await appProblem(browser, url, { text, address });
+    if (!problem) return null;
+  }
+  return problem;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -3,6 +3,13 @@
 const Module = require('node:module');
 const path = require('node:path');
 
+// Whatever a file does with the SDK while loading (new X(), X.from(y)) gives this again.
+const sdk = new Proxy(class {}, {
+  get: (_, name) => (name === Symbol.toPrimitive ? () => '' : sdk),
+  apply: () => sdk,
+  construct: () => sdk,
+});
+
 const load = Module._load;
 Module._load = function (request, ...rest) {
   try {
@@ -10,7 +17,7 @@ Module._load = function (request, ...rest) {
   } catch (err) {
     const missingSdk = err.code === 'MODULE_NOT_FOUND' && request.startsWith('@aws-sdk/') && err.message.includes(request);
     if (!missingSdk) throw err;
-    return new Proxy({}, { get: () => class {} });
+    return sdk;
   }
 };
 

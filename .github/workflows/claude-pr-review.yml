@@ -225,7 +225,7 @@ jobs:
           requires_adr=false
           categories=""
 
-          # destructive migration (DROP TABLE / ALTER TABLE DROP COLUMN / TRUNCATE).
+          # destructive migration (DROP TABLE / ALTER TABLE DROP COLUMN / TRUNCATE / DELETE).
           # Scope to SQL files and migration directories — without this, the
           # grep matches its own pattern definition in this workflow file
           # whenever the workflow itself is edited (the classic "regex matches
@@ -238,10 +238,11 @@ jobs:
           )
           if [[ -n "$migration_files" ]]; then
             # shellcheck disable=SC2086  # paths from grep won't contain spaces in this repo
+            # Joined into one line, without comments, because a statement can span lines.
+            # "DROP" in ALTER TABLE counts unless it drops something that holds no data.
             if git diff "origin/${BASE_REF}...HEAD" -- $migration_files \
-                 | grep -E '^\+' \
-                 | grep -E '\bDROP TABLE\b|\bALTER TABLE.*DROP COLUMN\b|\bTRUNCATE\b' \
-                 >/dev/null; then
+                 | grep -E '^\+' | sed -E 's/^\+//; s/--.*$//' | tr '\n' ' ' \
+                 | grep -qiP '\bDROP\s+(TABLE|SCHEMA|DATABASE)\b|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bALTER\s+TABLE\b[^;]*\bDROP\s+(?!CONSTRAINT\b|NOT\s+NULL\b|DEFAULT\b|IDENTITY\b|EXPRESSION\b)'; then
               requires_adr=true
               categories="$categories destructive-migration"
             fi

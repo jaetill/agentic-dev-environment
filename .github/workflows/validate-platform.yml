@@ -31,7 +31,7 @@ jobs:
         run: bash scripts/validate-platform.sh
 
       - name: Test the PR reviewer's scripts
-        run: node --test actions/review/report.test.mjs evals/review/score.test.mjs scripts/scheduled-jobs.test.mjs actions/verify-site/verify.test.mjs
+        run: node --test actions/review/report.test.mjs evals/review/score.test.mjs scripts/scheduled-jobs.test.mjs actions/verify-site/verify.test.mjs actions/check-lambdas/check.test.mjs
 
       - name: Terminology check (no deprecated fleet terms in operational files)
         # Enforces docs/standards/00-terminology.md > Deprecated. The enforced
