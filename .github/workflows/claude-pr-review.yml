@@ -227,6 +227,14 @@ jobs:
           else
             echo "no lambda deps — skipping"
           fi
+      - name: Run unit tests (captures output for agent)
+        id: unit
+        if: needs.detect-node.outputs.node == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
+        run: |
+          set +e
+          npm test > /tmp/test-output.txt 2>&1
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat /tmp/test-output.txt
       - name: Run functional-tester agent
         if: needs.detect-node.outputs.node == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
         uses: anthropics/claude-code-action@d5726de019ec4498aa667642bc3a80fca83aa102 # v1
@@ -241,9 +249,13 @@ jobs:
           prompt: |
             Act as the functional-tester subagent defined in .claude/agents/functional-tester.md.
 
+            The project's test suite (`npm test`) has already run. Its output is at
+            /tmp/test-output.txt and its exit code was ${{ steps.unit.outputs.exit }}.
+            A later step fails this check when that code is not 0, whatever you conclude.
+
             Steps:
-            1. Run the project's test suite: `npm test 2>&1 | tee /tmp/test-output.txt`
-            2. Inspect /tmp/test-output.txt for pass/fail counts and failure classification.
+            1. Read /tmp/test-output.txt for pass/fail counts.
+            2. If the exit code is not 0 but no test failed, say what stopped the run.
             3. If failures exist, classify each per the agent spec:
                REAL BUG / TEST BUG / ENVIRONMENT / FLAKE.
                For REAL BUG: read the failing test + the code it tests
@@ -263,6 +275,13 @@ jobs:
             --permission-mode bypassPermissions
             --allowed-tools Bash,Read,Glob,Grep
             --append-system-prompt "Follow the platform standards in docs/standards/."
+      # Last, so the agent's comment is there to read. The agent only comments;
+      # this is what makes the required check red when tests fail.
+      - name: Fail the check if the tests failed
+        if: needs.detect-node.outputs.node == 'true' && github.event.pull_request.user.login != 'dependabot[bot]' && steps.unit.outputs.exit != '0'
+        run: |
+          echo "::error::npm test exited ${{ steps.unit.outputs.exit }}. See the Functional Test Run comment."
+          exit 1
 
   test-writer:
     needs: detect-node
