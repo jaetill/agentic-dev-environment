@@ -37,6 +37,15 @@ foreach ($t in $targets) {
     gh api "$repo/contents/.github/workflows/ship.yml?ref=$branch" --silent
     if ($LASTEXITCODE) { Write-Host "$($t.repo): skipped, ship.yml is not on $branch yet"; continue }
 
+    # GitHub rejects every deploy that is waiting when the rules change, and the app
+    # would then roll back for no reason. Clear those first.
+    $waiting = @(gh api "$repo/actions/runs?status=waiting" --jq '.workflow_runs[].id')
+    if ($LASTEXITCODE) { throw "$($t.repo): could not look for waiting deploys" }
+    if ($waiting.Count) {
+        Write-Host "$($t.repo): skipped, cancel the waiting deploys first, then rerun the newest: $($waiting -join ', ')"
+        continue
+    }
+
     # Keep whoever is a reviewer now until the branch rule is confirmed.
     $current = gh api $path | ConvertFrom-Json
     $rule = $current.protection_rules | Where-Object { $_.type -eq 'required_reviewers' }

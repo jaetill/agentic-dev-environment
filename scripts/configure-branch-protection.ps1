@@ -93,7 +93,7 @@ function New-ProtectionBody($checks = $canonical) {
       strict = $false
       checks = @($checks | ForEach-Object { @{ context = $_ } })
     }
-    enforce_admins = $true
+    enforce_admins = $false
     required_pull_request_reviews = @{
       dismiss_stale_reviews          = $true
       require_code_owner_reviews     = $false
@@ -171,7 +171,7 @@ foreach ($repo in $repos.Keys) {
   # #72: detect drift on the OTHER protection settings the UPDATE path used to
   # ignore (it only PATCHed required_status_checks). GitHub returns each as an
   # { enabled = bool } object.
-  $secDrift = ($prot.enforce_admins.enabled -ne $true) -or
+  $secDrift = ($prot.enforce_admins.enabled -ne $false) -or
               ($prot.allow_force_pushes.enabled -ne $false) -or
               ($prot.allow_deletions.enabled -ne $false) -or
               ($prot.required_linear_history.enabled -ne $true)

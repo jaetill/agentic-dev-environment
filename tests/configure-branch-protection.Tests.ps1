@@ -11,9 +11,9 @@ BeforeAll {
 }
 
 Describe 'New-ProtectionBody' {
-  It 'sets enforce_admins to $true so admins cannot bypass branch protection' {
+  It 'sets enforce_admins to $false so the owner can merge a destructive migration (ADR-0048, ADR-0056)' {
     $body = New-ProtectionBody
-    $body.enforce_admins | Should -Be $true
+    $body.enforce_admins | Should -Be $false
   }
 
   It 'sets allow_force_pushes to $false' {
