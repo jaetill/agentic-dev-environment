@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.0.0](https://github.com/jaetill/agentic-dev-environment/compare/v0.7.1...v1.0.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deploy:** check the live site after each deploy instead of asking for approval (ADR-0056) ([#621](https://github.com/jaetill/agentic-dev-environment/issues/621))
+* remove the autonomous loop and watch scheduled jobs with a script (ADR-0055) ([#619](https://github.com/jaetill/agentic-dev-environment/issues/619))
+* **review:** one reviewer that must prove its findings, scripts decide tests (ADR-0055) ([#618](https://github.com/jaetill/agentic-dev-environment/issues/618))
+
+### Features
+
+* **deploy:** check the live site after each deploy instead of asking for approval (ADR-0056) ([#621](https://github.com/jaetill/agentic-dev-environment/issues/621)) ([efe6612](https://github.com/jaetill/agentic-dev-environment/commit/efe661237e2f4a277f868c0c6caee209f2bdd95a))
+* remove the autonomous loop and watch scheduled jobs with a script (ADR-0055) ([#619](https://github.com/jaetill/agentic-dev-environment/issues/619)) ([422d5bb](https://github.com/jaetill/agentic-dev-environment/commit/422d5bbd6a0a8d66fb8b0b28e5a682e75ad1f8ee))
+* **review:** one reviewer that must prove its findings, scripts decide tests (ADR-0055) ([#618](https://github.com/jaetill/agentic-dev-environment/issues/618)) ([894af8b](https://github.com/jaetill/agentic-dev-environment/commit/894af8be50ffe1402fddee86e8eebde3d95ce5a1))
+
+
+### Bug Fixes
+
+* **ci-health:** report a scheduled job that hangs every time ([#622](https://github.com/jaetill/agentic-dev-environment/issues/622)) ([c4b1634](https://github.com/jaetill/agentic-dev-environment/commit/c4b1634b8a4196f4a02125dc9abbecce4f3a71ce))
+* **ci:** fail functional-test when the unit tests fail ([#617](https://github.com/jaetill/agentic-dev-environment/issues/617)) ([fc139a4](https://github.com/jaetill/agentic-dev-environment/commit/fc139a44974bdf0e7dc7f23ef061d53349d4c9e3))
+* **ci:** run e2e-test only where a Playwright suite exists, and fail it when specs fail ([#616](https://github.com/jaetill/agentic-dev-environment/issues/616)) ([35ae134](https://github.com/jaetill/agentic-dev-environment/commit/35ae1348b469f1496a971548fe79e8f37aff6148))
+* **ci:** stop a slow apt mirror wedging the required e2e-test check ([#614](https://github.com/jaetill/agentic-dev-environment/issues/614)) ([5badc7e](https://github.com/jaetill/agentic-dev-environment/commit/5badc7edec3c93f5773ef4343ba5dc0322a14129))
+* **scripts:** keep the owner override, and don't change deploy rules under a waiting deploy ([#623](https://github.com/jaetill/agentic-dev-environment/issues/623)) ([36643ce](https://github.com/jaetill/agentic-dev-environment/commit/36643ce9a162e781dc5c67e042140b92c9483681))
+
 ## [0.7.1](https://github.com/jaetill/agentic-dev-environment/compare/v0.7.0...v0.7.1) (2026-07-10)
 
 
